@@ -15,47 +15,47 @@ Aturan eksekusi:
 
 ## Wave 1 — Pondasi (paralel)
 
-- [ ] 1.1 `game/js/palette.js`
+- [x] 1.1 `game/js/palette.js`
   - `PALETTE` beku berisi 20 token persis `art-guardrails.md` (token ke-6 = `BLENCONG_BARA`).
   - `PALETTE_TOKENS`, `hexToRgb`, `withAlpha(token, a)` (validasi token & alpha 0..1), `cssVarName(token)`, `FIGHTER_COLORS` (arjuna/rahwana: primary, highlight, accent, wood, hud bar).
   - Tanpa akses DOM saat import.
   - _Requirements: R3.2, R3.15_
 
-- [ ] 1.2 `game/js/moves.js`
+- [x] 1.2 `game/js/moves.js`
   - `STAGE` (geometri design §2), `FIGHTERS` (design §3.1), 8 `MoveDef` (design §3.2), `COMBAT_RULES` (design §3.3).
   - Helper pure: `getFighter`, `getMove`, `resolveAttack(fid, button, { airborne, meter })`, `totalFrames`, `phaseAt`, `toWorldRect`, `rectsOverlap`.
   - Semua objek di-`Object.freeze` dalam (deep freeze).
   - _Requirements: R2.1, R2.2, R2.6, R2.7, R2.10, R2.11_
 
-- [ ] 1.3 `game/js/input.js`
+- [x] 1.3 `game/js/input.js`
   - `KEYMAPS` P1/P2 (`KeyboardEvent.code`), `SYSTEM_KEYS`, `BUTTONS`, `emptySnapshot()`.
   - `PlayerInput`: edge, buffer 8 frame, `consume`, `axisX`, `isHoldingBack(facing)`.
   - `KeyboardSource`: `attach(target)`/`detach()`, abaikan repeat, `preventDefault` tombol game, lepas semua saat `blur`, `snapshot(player)`, `systemPressed(name)`, `endFrame()`.
   - DOM hanya lewat `target` yang disuntik (bisa EventTarget palsu di test).
   - _Requirements: R1.1–R1.8_
 
-- [ ] 1.4 `game/js/textures.js`
+- [x] 1.4 `game/js/textures.js`
   - `mulberry32(seed)`, `TEXTURE_NAMES`, `initTextures({ createCanvas, seed })` membuat 6 tekstur design §7, `getTexture`, `getPattern(ctx, name)` dengan cache per context.
   - Hanya warna dari `palette.js` (+ `withAlpha`). Tanpa akses DOM saat import.
   - _Requirements: R3.1, R3.2, R3.3_
 
-- [ ] 1.5 `game/js/audio.js`
+- [x] 1.5 `game/js/audio.js`
   - `SLENDRO_HZ`, `jitter(rng, pct)`, `createAudio()` → `unlock`, `isMuted`, `setMuted`, `toggleMute`, `play(name, opts)`.
   - Voice: `woodClack`, `kendangThump`, `saron`, `gong` (sederhana, tanpa FM), `uiSelect`, `roundStart`.
   - `AudioContext` baru dibuat di `unlock()`; `play()` no-op sebelum unlock atau saat muted.
   - _Requirements: R4.1–R4.6_
 
-- [ ] 1.6 `game/index.html` + `game/css/style.css` + `game/assets/fonts/`
+- [x] 1.6 `game/index.html` + `game/css/style.css` + `game/assets/fonts/`
   - `index.html`: satu `<canvas id="kelir" width="960" height="540">`, `<link>` ke `css/style.css`, `<script type="module" src="js/main.js">`, judul `KELIR — Wayang Golek Duel`, `lang="id"`, tanpa URL eksternal.
   - `style.css`: blok `:root` cermin 20 token, `@font-face` lokal (design §9), canvas diskalakan fit 16:9 di tengah, latar `var(--night-deep)`, tanpa scroll.
   - `game/assets/fonts/README.md`: catatan bahwa `ChakraPetch-Bold.woff2` (OFL) ditambahkan belakangan. **Tidak** membuat file font palsu.
   - _Requirements: R6.1–R6.3_
 
-- [ ] 1.7 `tests/combat.test.mjs` (blok Wave 1)
+- [x] 1.7 `tests/combat.test.mjs` (blok Wave 1)
   - Test palette, moves, input, textures/audio sesuai design §11.
   - _Requirements: R2.1, R2.2, R1.6, R3.2_
 
-- [ ] 1.8 **Checkpoint visual Wave 1** (keputusan dikoo, opsi a)
+- [ ] 1.8 **Checkpoint visual Wave 1** (render + screenshot selesai, menunggu approval dikoo) (keputusan dikoo, opsi a)
   - `game/js/wave1Preview.js` (sementara) + `game/js/main.js` versi bootstrap minimal: render 1 frame statis kartu pratinjau title screen: layout, palet, tekstur, HUD band, judul, tombol menu batik, kedua boneka sebagai **siluet placeholder** (bukan artikulasi 11 komponen).
   - Sajikan `game/` lewat static server lokal, render di Chrome (Playwright), simpan screenshot ukuran penuh + thumbnail 320×180 ke `.kiro/artifacts/` workspace (bukan `screenshots/`). Catat request jaringan (target: 0 request keluar).
   - **Tunggu approval dikoo** sebelum Wave 2.

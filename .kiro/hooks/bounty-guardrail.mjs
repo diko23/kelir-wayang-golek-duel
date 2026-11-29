@@ -92,7 +92,8 @@ for (const f of gameFiles) {
     // nama warna CSS di nilai properti (abaikan komentar)
     const noComments = t.replace(/\/\*[\s\S]*?\*\//g, '');
     for (const m of noComments.matchAll(/:\s*([^;{}]+);/g)) {
-      if (NAMED_COLOR_RE.test(m[1])) fail(f, `nama warna CSS dilarang, pakai var(--token): "${m[0].trim()}"`);
+      const value = m[1].replace(/var\(\s*--[\w-]+\s*\)/g, '').replace(/['"][^'"]*['"]/g, '');
+      if (NAMED_COLOR_RE.test(value)) fail(f, `nama warna CSS dilarang, pakai var(--token): "${m[0].trim()}"`);
     }
   } else {
     if (extname(f) === '.html') {

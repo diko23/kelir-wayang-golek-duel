@@ -1,0 +1,72 @@
+/* KELIR — Wayang Golek Duel.
+   Blok :root adalah cermin persis game/js/palette.js (dicek tests/combat.test.mjs + hook guardrail).
+   Di luar :root, warna hanya lewat var(--token). */
+
+:root {
+  --night-deep: #0E1226;
+  --night-mid: #181F3D;
+  --kelir-bright: #F4E4C1;
+  --kelir-warm: #DFC28D;
+  --blencong-gold: #FFB84D;
+  --blencong-bara: #E87A24;
+  --gebog-dark: #1B2619;
+  --gebog-mid: #2E4029;
+  --gebog-light: #4A6340;
+  --arjuna-teal: #138A8A;
+  --arjuna-cyan: #2DC4B6;
+  --arjuna-gold: #F5C542;
+  --arjuna-wood: #DDB082;
+  --rahwana-maroon: #9E1F28;
+  --rahwana-crimson: #E63946;
+  --rahwana-charcoal: #1C151E;
+  --rahwana-wood: #9E553A;
+  --ink-outline: #110D16;
+  --hit-flash: #FFFDF5;
+  --damage-ghost: #F4A261;
+}
+
+/* Font display lokal (OFL). File asli ditambahkan belakangan; sampai itu, fallback sistem dipakai. */
+@font-face {
+  font-family: 'Chakra Petch';
+  src: url('../assets/fonts/ChakraPetch-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--night-deep);
+}
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--kelir-bright);
+  font-family: 'Chakra Petch', 'Bahnschrift', 'DIN Condensed', 'Arial Narrow', 'Roboto Condensed', sans-serif;
+}
+
+/* Resolusi internal tetap 960x540; diskalakan fit 16:9 di tengah viewport. */
+#kelir {
+  display: block;
+  width: min(100vw, calc(100vh * 16 / 9));
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: var(--night-deep);
+  outline: none;
+}
+
+noscript {
+  font-size: 18px;
+}

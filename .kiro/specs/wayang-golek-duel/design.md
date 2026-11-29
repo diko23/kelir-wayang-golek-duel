@@ -76,11 +76,16 @@ Mengimplementasikan `requirements.md` (R1–R6). Steering yang mengikat: `produc
   knockback: { x, y },             // px/s, y negatif = ke atas
   hitstopMs, meterGain, meterCost,
   airOnly: boolean,
-  hitbox: Rect | null,             // null untuk move proyektil
-  projectile?: { spawn: {x,y}, speed, lifetimeFrames, rect: Rect },
-  wave?: { fromX, toX, y, h },     // hitbox menyapu dari fromX ke toX selama active
+  hitbox: Rect | null,             // null untuk move proyektil / wave
+  projectile: { spawn: {x,y}, speed, lifetimeFrames, releaseFrames, rect: Rect } | null,
+  wave: { fromX, toX, y, h, width } | null,  // pita selebar `width` menyapu fromX -> toX selama active
 }
 ```
+
+- Proyektil: `active` (35) = umur proyektil; boneka hanya menahan pose lepas `releaseFrames` (4, **asumsi tuning**),
+  jadi `totalFrames(panahBayu) = 12 + 4 + 18`.
+- `strength`: Light & Tendang Selendang = `light`; Heavy & Timpa Raksasa (slam) = `heavy`; Special = `special` (**asumsi tuning**).
+- `comboScale(n)` tinggal di `moves.js` (data), dipakai `combat.js`.
 
 Frame data persis CONCEPT §3 (diuji di `tests/combat.test.mjs`):
 
@@ -131,7 +136,7 @@ Hitbox (**asumsi tuning**, menghadap kanan):
 tiap tombol ditekan. API:
 
 - `held(btn)`, `pressed(btn)` (edge frame ini), `buffered(btn)` (ditekan ≤ 8 frame lalu, belum dikonsumsi),
-  `consume(btn)`.
+  `consume(btn)`, `bufferedAttack()` (prioritas special > heavy > light).
 - `axisX()` ∈ {−1, 0, 1} (kedua arah = 0), `isHoldingBack(facing)`.
 - `KeyboardSource` memetakan `KeyboardEvent.code` → snapshot per pemain, `attach(target)` / `detach()`,
   abaikan `repeat`, `preventDefault` untuk tombol game, lepas semua tombol saat `blur`.
@@ -215,9 +220,9 @@ Semua dibuat sekali, deterministik dengan `mulberry32(seed)`; hanya stroke/fill 
 |---|---|---|
 | `woodArjuna` | 128² | `ARJUNA_WOOD` + serat bergelombang `RAHWANA_WOOD`/`HIT_FLASH` alpha rendah |
 | `woodRahwana` | 128² | `RAHWANA_WOOD` + serat `INK_OUTLINE`/`BLENCONG_BARA` alpha rendah |
-| `kelirCloth` | 256² | `KELIR_BRIGHT` + benang tenun horizontal/vertikal `KELIR_WARM` alpha rendah |
+| `kelirCloth` | 256² | overlay **transparan**: benang tenun `KELIR_WARM` alpha rendah, ditumpuk di atas gradient cahaya blencong |
 | `batikKawung` | 32² | 4 elips kawung `BLENCONG_GOLD` di atas `NIGHT_MID`, titik pusat `INK_OUTLINE` |
-| `batikParang` | 32² | pita diagonal S parang `ARJUNA_GOLD`/`BLENCONG_BARA` di atas `NIGHT_DEEP` |
+| `batikParang` | 32² | rantai bilah S emas di sepanjang diagonal + mlinjon `BLENCONG_BARA` di atas `NIGHT_DEEP` |
 | `gebogBark` | 128 × 64 | serat vertikal `GEBOG_MID` + `GEBOG_LIGHT`/`GEBOG_DARK` |
 
 `getPattern(ctx, name)` meng-cache `CanvasPattern` per context.
