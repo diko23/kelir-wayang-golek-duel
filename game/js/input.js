@@ -51,8 +51,13 @@ export class PlayerInput {
     this._lastPress = Object.fromEntries(BUTTONS.map((b) => [b, -Infinity]));
   }
 
-  update(snapshot) {
-    this.frame += 1;
+  /**
+   * @param {object|null} snapshot InputSnapshot (null = semua lepas)
+   * @param {{ advance?: boolean }} [opts] advance:false saat hit-stop: press baru tetap tercatat,
+   *   tapi umur buffer tidak bertambah (input yang ditekan selama freeze tetap keluar setelahnya).
+   */
+  update(snapshot, { advance = true } = {}) {
+    if (advance) this.frame += 1;
     this._prev = this._held;
     this._held = emptySnapshot();
     for (const b of BUTTONS) {

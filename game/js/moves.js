@@ -43,10 +43,23 @@ export const COMBAT_RULES = deepFreeze({
     defenderOnBlock: 0.5,
   },
   cornerPushback: 0.6,
+  cornerMargin: 20,
   roundsToWin: 2,
   roundTimeSec: 99,
   koHitstopMs: 320,
   damageGhostDelayMs: 300,
+  hitFlashMs: 75,
+  // --- asumsi tuning Wave 2 (design §3.3) ---
+  // Cancel on contact (hit/block): tanpa ini frame data CONCEPT hanya +1/+2 on hit, jadi combo
+  // (dan badge "3 HIT!") tidak mungkin. Kosongkan objek ini untuk mematikan cancel.
+  cancelRoutes: { light: ['heavy', 'special'], heavy: ['special'] },
+  groundFriction: 0.88,
+  blockPushRatio: 0.6,
+  blockHitstopRatio: 0.6,
+  threatRange: 380,
+  koLaunch: { x: 300, y: -380 },
+  maxRounds: 5,
+  meterCarryOver: true,
 });
 
 /**
@@ -127,6 +140,7 @@ export const FIGHTERS = deepFreeze({
   arjuna: {
     id: 'arjuna', name: 'Raden Arjuna', shortName: 'ARJUNA', epithet: 'Satria Angin', side: 0,
     maxHp: 100, walkSpeed: 290, backWalkSpeed: 232, jumpVy: -640, gravity: 1500,
+    jumpForwardVx: 260, jumpBackVx: 210, prejumpFrames: 3, landingLagFrames: 4,
     hurtbox: { stand: rect(-28, -190, 56, 190), crouch: rect(-30, -120, 60, 120), air: rect(-28, -190, 56, 190) },
     pushbox: { w: 50, h: 180 },
     moves: ARJUNA_MOVES,
@@ -134,6 +148,7 @@ export const FIGHTERS = deepFreeze({
   rahwana: {
     id: 'rahwana', name: 'Prabu Rahwana', shortName: 'RAHWANA', epithet: 'Raksasa Bara', side: 1,
     maxHp: 115, walkSpeed: 215, backWalkSpeed: 172, jumpVy: -560, gravity: 1700,
+    jumpForwardVx: 200, jumpBackVx: 160, prejumpFrames: 4, landingLagFrames: 6,
     hurtbox: { stand: rect(-42, -205, 84, 205), crouch: rect(-44, -130, 88, 130), air: rect(-42, -205, 84, 205) },
     pushbox: { w: 76, h: 195 },
     moves: RAHWANA_MOVES,

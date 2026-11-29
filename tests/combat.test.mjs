@@ -14,6 +14,9 @@ import {
 import { BUTTONS, KEYMAPS, SYSTEM_KEYS, PlayerInput, KeyboardSource, emptySnapshot } from '../game/js/input.js';
 import { mulberry32, initTextures, TEXTURE_NAMES, getTexture } from '../game/js/textures.js';
 import { SLENDRO_HZ, SOUND_NAMES, jitter, createAudio } from '../game/js/audio.js';
+import { createFighter, stepFighter, hurtboxOf, STATES } from '../game/js/fighters.js';
+import { createMatch, stepCombat, startRound, timerSeconds, resolvePush } from '../game/js/combat.js';
+import { createDalang } from '../game/js/ai.js';
 
 const readRepo = (rel) => readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), 'utf8');
 
@@ -465,5 +468,363 @@ describe('Wave 1 · audio.js', () => {
     assert.throws(() => audio.play('terompet'), /tidak dikenal/);
     audio.setMuted(true);
     assert.equal(audio.play('gong'), false);
+  });
+});
+
+describe('Wave 2 · input.js (freeze)', () => {
+  it('buffer tidak menua selama hit-stop (advance: false)', () => {
+    const p = new PlayerInput();
+    p.update(snap());
+    p.update(snap({ heavy: true }), { advance: false }); // ditekan saat freeze
+    for (let i = 0; i < 20; i++) p.update(snap(), { advance: false });
+    for (let i = 0; i < 7; i++) p.update(snap());
+    assert.equal(p.buffered('heavy'), true, 'masih dalam 8 frame setelah freeze selesai');
+    p.update(snap());
+    assert.equal(p.buffered('heavy'), false);
+  });
+});
+
+// =====================================================================================
+// Wave 2: fighters.js + combat.js
+// =====================================================================================
+
+/** Jalankan n tick; script(t, match) -> [snapP1, snapP2]. */
+function run(match, n, script = () => [snap(), snap()]) {
+  for (let t = 0; t < n; t++) stepCombat(match, script(t, match));
+  return match;
+}
+
+function place(match, x0, x1) {
+  match.fighters[0].x = x0;
+  match.fighters[1].x = x1;
+  return match;
+}
+
+const eventsOf = (match, type) => match.events.filter((e) => e.type === type);
+
+describe('Wave 2 · fighters.js (FSM)', () => {
+  it('createFighter: HP penuh, idle, saling berhadapan di posisi awal', () => {
+    const a = createFighter('arjuna');
+    const r = createFighter('rahwana');
+    assert.deepEqual([a.hp, a.state, a.facing, a.x, a.meter], [100, 'idle', 1, STAGE.spawnX[0], 0]);
+    assert.deepEqual([r.hp, r.state, r.facing, r.x], [115, 'idle', -1, STAGE.spawnX[1]]);
+    assert.ok(STATES.includes('blockstun') && STATES.includes('ko'));
+  });
+
+  it('jalan maju = walkSpeed, mundur = backWalkSpeed + guard', () => {
+    const m = run(createMatch(), 30, () => [snap({ right: true }), snap({ right: true })]);
+    const [a, r] = m.fighters;
+    assert.ok(Math.abs(a.x - (300 + (290 * 30) / 60)) < 1e-9);
+    assert.equal(a.state, 'walk');
+    assert.ok(Math.abs(r.x - (660 + (172 * 30) / 60)) < 1e-9, 'Rahwana menahan kanan = mundur');
+    assert.equal(r.guard, true);
+  });
+
+  it('lompat: jump squat, lalu melayang dan mendarat kembali di garis tanah', () => {
+    const m = createMatch();
+    let air = 0;
+    let apex = 0;
+    run(m, 90, (t) => {
+      const f = m.fighters[0];
+      if (!f.onGround) {
+        air += 1;
+        apex = Math.max(apex, STAGE.groundY - f.y);
+      }
+      return [snap({ up: t === 0 }), snap()];
+    });
+    const a = m.fighters[0];
+    assert.ok(air >= 48 && air <= 53, `airtime ${air}`);
+    assert.ok(apex > 120 && apex < 140, `apex ${apex}`);
+    assert.deepEqual([a.y, a.onGround, a.state], [STAGE.groundY, true, 'idle']);
+    assert.equal(eventsOf(m, 'jump').length, 1);
+  });
+
+  it('jongkok mengecilkan hurtbox dan menghindari Sabet Tuding Rahwana', () => {
+    const m = run(createMatch(), 2, () => [snap({ down: true }), snap()]);
+    const a = m.fighters[0];
+    assert.equal(a.state, 'crouch');
+    assert.equal(hurtboxOf(a).h, FIGHTERS.arjuna.hurtbox.crouch.h);
+    place(m, 560, 660);
+    run(m, 30, (t) => [snap({ down: true }), snap({ light: t === 0 })]);
+    assert.equal(m.fighters[0].hp, 100, 'Pukul Tangan lewat di atas kepala');
+  });
+
+  it('serangan: startup -> active -> recovery -> idle tepat totalFrames tick', () => {
+    const m = createMatch();
+    const a = m.fighters[0];
+    const mv = getMove('arjuna', 'light');
+    stepCombat(m, [snap({ light: true }), snap()]);
+    assert.deepEqual([a.state, a.move.id, a.moveFrame], ['attack', 'sabetTuding', 0]);
+    run(m, totalFrames(mv) - 1);
+    assert.equal(a.state, 'attack');
+    run(m, 1);
+    assert.equal(a.state, 'idle');
+  });
+
+  it('input buffer 8 frame: ditekan saat recovery tetap keluar, terlalu awal hilang', () => {
+    const tryAt = (pressTick) => {
+      const m = createMatch();
+      const mv = getMove('arjuna', 'heavy');
+      const end = totalFrames(mv);
+      let started = null;
+      run(m, end + 12, (t, mm) => {
+        if (t > 0 && started === null && mm.fighters[0].moveFrame === 0 && mm.fighters[0].state === 'attack' && t > 1) started = t;
+        return [snap({ heavy: t === 0 || t === pressTick }), snap()];
+      });
+      return { started, end };
+    };
+    const ok = tryAt(totalFrames(getMove('arjuna', 'heavy')) - 7);
+    assert.equal(ok.started, ok.end + 1, 'serangan kedua mulai tepat saat recovery selesai');
+    const late = tryAt(totalFrames(getMove('arjuna', 'heavy')) - 10);
+    assert.equal(late.started, null, 'press > 8 frame sebelum bisa bertindak kedaluwarsa');
+  });
+
+  it('special butuh meter >= 50 dan memotong 50', () => {
+    const m = createMatch();
+    run(m, 20, (t) => [snap({ special: t === 0 }), snap()]);
+    assert.equal(eventsOf(m, 'attack').length, 0, 'meter 0: tidak keluar');
+    m.fighters[0].meter = 70;
+    run(m, 2, (t) => [snap({ special: t === 0 }), snap()]);
+    assert.equal(m.fighters[0].move.id, 'panahBayu');
+    assert.equal(m.fighters[0].meter, 20);
+  });
+});
+
+describe('Wave 2 · combat.js', () => {
+  it('hit: damage, hitstun, knockback menjauh, hit-stop, flash, meter, event', () => {
+    const m = place(createMatch(), 520, 660);
+    run(m, 6, (t) => [snap({ light: t === 0 }), snap()]);
+    const [a, r] = m.fighters;
+    const hit = eventsOf(m, 'hit')[0];
+    assert.ok(hit, 'harus kena');
+    assert.equal(hit.damage, 7);
+    assert.equal(r.hp, 108);
+    assert.equal(r.state, 'hitstun');
+    assert.ok(r.vx > 0, 'didorong ke kanan (menjauhi Arjuna)');
+    assert.equal(m.hitstopMs, 50);
+    assert.equal(r.flashMs, 75);
+    assert.equal(a.meter, 8);
+    assert.equal(r.meter, 4);
+    assert.ok(hit.x > a.x && hit.x < r.x, 'titik kontak di antara keduanya');
+  });
+
+  it('hit-stop membekukan simulasi (posisi, timer, state)', () => {
+    const m = place(createMatch(), 520, 660);
+    run(m, 6, (t) => [snap({ light: t === 0 }), snap()]);
+    const before = JSON.stringify({ f: m.fighters.map((f) => [f.x, f.y, f.state, f.stunFrames, f.moveFrame]), t: m.timerFrames });
+    stepCombat(m, [snap(), snap()]);
+    assert.equal(m.frozen, true);
+    assert.equal(JSON.stringify({ f: m.fighters.map((f) => [f.x, f.y, f.state, f.stunFrames, f.moveFrame]), t: m.timerFrames }), before);
+    run(m, 5);
+    assert.equal(m.hitstopMs, 0);
+    run(m, 1);
+    assert.equal(m.frozen, false);
+  });
+
+  it('block: menahan mundur = chip 20%, blockstun, tanpa hitstun', () => {
+    const m = place(createMatch(), 520, 660);
+    run(m, 40, (t) => [snap({ heavy: t === 0 }), snap({ right: true })]);
+    const r = m.fighters[1];
+    assert.equal(eventsOf(m, 'hit').length, 0);
+    const blk = eventsOf(m, 'block');
+    assert.equal(blk.length, 1);
+    assert.ok(Math.abs(blk[0].chip - 14 * 0.2) < 1e-9);
+    assert.ok(Math.abs(r.hp - (115 - 2.8)) < 1e-9);
+    assert.equal(r.comboCount, 0);
+  });
+
+  it('proximity guard: menahan mundur saat diancam = berdiri block, bukan jalan mundur', () => {
+    const m = place(createMatch(), 520, 660);
+    // tick 0: ancaman baru terlihat di tick berikutnya (dihitung di awal tick)
+    run(m, 2, (t) => [snap({ heavy: t === 0 }), snap({ right: true })]);
+    const x = m.fighters[1].x;
+    run(m, 4, () => [snap(), snap({ right: true })]);
+    assert.equal(m.fighters[1].state, 'block');
+    assert.equal(m.fighters[1].x, x, 'tidak bergerak selama block stance');
+  });
+
+  it('combo scaling: Arjuna Tendang Selendang -> Sabet Tuding -> cancel Tusuk Keris = 3 HIT', () => {
+    const m = place(createMatch(), 470, 640);
+    run(m, 160, (t) => [snap({ up: t < 2, right: t < 2, light: t === 39 || t === 56, heavy: t === 63 }), snap()]);
+    const hits = eventsOf(m, 'hit');
+    assert.deepEqual(hits.map((h) => [h.moveId, h.combo]), [['tendangSelendang', 1], ['sabetTuding', 2], ['tusukKeris', 3]]);
+    assert.ok(Math.abs(m.fighters[1].hp - (115 - (10 + 7 * 0.85 + 14 * 0.7))) < 1e-9);
+    assert.equal(m.fighters[1].comboCount, 0, 'combo direset setelah hitstun selesai');
+  });
+
+  it('combo Rahwana: Pukul Tangan -> Hantam Gada -> Amuk Dasamuka (meter penuh)', () => {
+    const m = place(createMatch(), 530, 660);
+    m.fighters[1].meter = 60;
+    run(m, 140, (t) => [snap(), snap({ light: t === 0, heavy: t === 8, special: t === 23 })]);
+    assert.deepEqual(eventsOf(m, 'hit').map((h) => h.combo), [1, 2, 3]);
+    assert.ok(Math.abs(m.fighters[0].hp - (100 - (9 + 19 * 0.85 + 24 * 0.7))) < 1e-9);
+    assert.equal(m.fighters[1].meter, 60 + 8 + 16 - 50, 'light +8, heavy +16, biaya special -50');
+  });
+
+  it('tanpa cancel tidak ada combo dari light ke light (frame data CONCEPT +1/+2)', () => {
+    const m = place(createMatch(), 520, 660);
+    const mv = getMove('arjuna', 'light');
+    run(m, 80, (t) => [snap({ light: t === 0 || t === totalFrames(mv) - 2 }), snap()]);
+    assert.deepEqual(eventsOf(m, 'hit').map((h) => h.combo), [1, 1]);
+  });
+
+  it('Panah Bayu: proyektil muncul di frame startup dan mengenai lawan jauh', () => {
+    const m = createMatch();
+    m.fighters[0].meter = 100;
+    run(m, 70, (t) => [snap({ special: t === 0 }), snap()]);
+    const p = eventsOf(m, 'projectile')[0];
+    assert.ok(p && p.x === STAGE.spawnX[0] + 50);
+    const hit = eventsOf(m, 'hit')[0];
+    assert.equal(hit.moveId, 'panahBayu');
+    assert.equal(m.fighters[1].hp, 115 - 18);
+    assert.equal(m.projectiles.length, 0);
+  });
+
+  it('Amuk Dasamuka menyapu lawan di darat, lolos kalau lawan melompat', () => {
+    const fire = (jump) => {
+      const m = place(createMatch(), 400, 660);
+      m.fighters[1].meter = 100;
+      run(m, 60, (t) => [snap({ up: jump && t >= 4 && t < 6 }), snap({ special: t === 0 })]);
+      return m.fighters[0].hp;
+    };
+    assert.equal(fire(false), 100 - 24);
+    assert.equal(fire(true), 100);
+  });
+
+  it('pushbox: kedua fighter tidak pernah tumpang tindih dan tetap di panggung', () => {
+    const m = createMatch();
+    const minDist = (FIGHTERS.arjuna.pushbox.w + FIGHTERS.rahwana.pushbox.w) / 2;
+    run(m, 240, (t, mm) => {
+      const [a, r] = mm.fighters;
+      assert.ok(Math.abs(r.x - a.x) >= minDist - 1e-6, `overlap di tick ${t}`);
+      return [snap({ right: true }), snap({ left: t < 120, right: t >= 120 })];
+    });
+    for (const f of m.fighters) {
+      assert.ok(f.x - f.def.pushbox.w / 2 >= STAGE.left - 1e-6 && f.x + f.def.pushbox.w / 2 <= STAGE.right + 1e-6);
+    }
+    const mm = place(createMatch(), 500, 500);
+    resolvePush(mm);
+    assert.ok(mm.fighters[1].x - mm.fighters[0].x >= minDist - 1e-6, 'posisi sama dipisah sesuai sisi');
+  });
+
+  it('corner pushback: penyerang terdorong mundur saat lawan terpojok', () => {
+    const wallX = STAGE.right - FIGHTERS.rahwana.pushbox.w / 2;
+    const m = place(createMatch(), wallX - 140, wallX);
+    run(m, 40, (t) => [snap({ heavy: t === 0 }), snap()]);
+    assert.equal(eventsOf(m, 'hit').length, 1);
+    assert.ok(m.fighters[0].x < wallX - 140 - 20, `Arjuna terdorong ke kiri (x=${m.fighters[0].x})`);
+    const open = place(createMatch(), 400, 540);
+    run(open, 40, (t) => [snap({ heavy: t === 0 }), snap()]);
+    assert.equal(open.fighters[0].x, 400, 'di tengah panggung penyerang tidak terdorong');
+  });
+
+  it('K.O.: HP 0 -> state ko, hit-stop 320 ms, roundEnd, pip menang', () => {
+    const m = place(createMatch(), 520, 660);
+    m.fighters[1].hp = 5;
+    run(m, 6, (t) => [snap({ light: t === 0 }), snap()]);
+    assert.equal(m.fighters[1].state, 'ko');
+    assert.equal(m.hitstopMs, 320);
+    assert.equal(eventsOf(m, 'ko').length, 1);
+    assert.deepEqual(m.roundResult, { round: 1, winner: 0, reason: 'ko' });
+    assert.deepEqual(m.wins, [1, 0]);
+    assert.equal(m.phase, 'roundOver');
+    run(m, 120);
+    assert.equal(m.fighters[0].state, 'win');
+    assert.equal(m.fighters[1].hp, 0);
+  });
+
+  it('waktu habis: persentase HP lebih tinggi menang; sama = seri tanpa pip', () => {
+    const m = createMatch();
+    assert.equal(timerSeconds(m), 99);
+    m.fighters[0].hp = 60; // 60%
+    m.fighters[1].hp = 70; // 60.9%
+    run(m, 99 * 60);
+    assert.deepEqual(m.roundResult, { round: 1, winner: 1, reason: 'time' });
+    assert.equal(timerSeconds(m), 0);
+    const d = createMatch();
+    run(d, 99 * 60);
+    assert.deepEqual(d.roundResult, { round: 1, winner: null, reason: 'time' });
+    assert.deepEqual(d.wins, [0, 0]);
+  });
+
+  it('Best-of-3: first to 2 menang match; startRound reset HP & posisi, meter dibawa', () => {
+    const m = createMatch();
+    const koRound = () => {
+      place(m, 520, 660);
+      m.fighters[1].hp = 1;
+      run(m, 8, (t) => [snap({ light: t === 0 }), snap()]);
+    };
+    koRound();
+    assert.equal(m.phase, 'roundOver');
+    const meter = m.fighters[0].meter;
+    startRound(m);
+    assert.deepEqual([m.round, m.fighters[0].hp, m.fighters[1].hp, m.fighters[0].x, m.timerFrames], [2, 100, 115, STAGE.spawnX[0], 99 * 60]);
+    assert.equal(m.fighters[0].meter, meter);
+    koRound();
+    assert.equal(m.phase, 'matchOver');
+    assert.equal(m.winner, 0);
+    assert.deepEqual(eventsOf(m, 'matchEnd'), [{ type: 'matchEnd', winner: 0 }]);
+  });
+
+  it('double K.O. = babak seri', () => {
+    const m = place(createMatch(), 540, 640);
+    m.fighters[0].hp = 1;
+    m.fighters[1].hp = 1;
+    run(m, 10, (t) => [snap({ light: t === 2 }), snap({ light: t === 0 })]);
+    assert.deepEqual(m.roundResult, { round: 1, winner: null, reason: 'doubleKo' });
+    assert.deepEqual(m.wins, [0, 0]);
+  });
+
+  it('simulasi deterministik: input sama -> state identik', () => {
+    const script = (t) => [snap({ right: t % 50 < 30, light: t % 23 === 0, up: t % 97 === 0 }), snap({ left: t % 40 < 20, heavy: t % 31 === 0 })];
+    const a = run(createMatch(), 900, script);
+    const b = run(createMatch(), 900, script);
+    const pick = (m) => JSON.stringify([m.fighters.map((f) => [f.x, f.y, f.hp, f.meter, f.state]), m.events.length, m.phase]);
+    assert.equal(pick(a), pick(b));
+  });
+});
+
+describe('Wave 2 · ai.js (Dalang)', () => {
+  /** Match AI vs AI penuh; babak berikutnya dimulai setelah 90 tick. */
+  function aiMatch(seedA, seedB) {
+    const m = createMatch();
+    const A = createDalang({ seed: seedA });
+    const B = createDalang({ seed: seedB });
+    let wait = 0;
+    let frames = 0;
+    const shapes = new Set();
+    while (m.phase !== 'matchOver' && frames < 60000) {
+      frames += 1;
+      if (m.phase === 'roundOver') {
+        if (++wait > 90) {
+          startRound(m);
+          A.reset();
+          B.reset();
+          wait = 0;
+        }
+        stepCombat(m, [snap(), snap()]);
+        continue;
+      }
+      const s0 = A.think(m, 0);
+      const s1 = B.think(m, 1);
+      shapes.add(Object.keys(s0).join()).add(Object.keys(s1).join());
+      stepCombat(m, [s0, s1]);
+    }
+    return { m, frames, shapes };
+  }
+
+  it('snapshot AI berbentuk sama dengan keyboard', () => {
+    const { shapes } = aiMatch(1, 2);
+    assert.deepEqual([...shapes], [BUTTONS.join()]);
+  });
+
+  it('AI vs AI menyelesaikan match Best-of-3 dan deterministik per seed', () => {
+    const r1 = aiMatch(1, 2);
+    const r2 = aiMatch(1, 2);
+    assert.equal(r1.m.phase, 'matchOver');
+    assert.ok(r1.m.wins.some((w) => w === 2));
+    assert.ok(eventsOf(r1.m, 'hit').length > 5 && eventsOf(r1.m, 'block').length > 0);
+    assert.equal(r1.frames, r2.frames);
+    assert.deepEqual(r1.m.results, r2.m.results);
   });
 });
