@@ -175,7 +175,7 @@ const MOVE_POSES = {
   },
   hantamGada: {
     windup: { fA1: -1.95, fA2: -0.55, lean: -0.22, head: -0.16, prop: 'gada' },
-    strike: { fA1: 0.72, fA2: 0.18, lean: 0.3, shiftX: 10, bendF: 16, prop: 'gada' },
+    strike: { fA1: 0.25, fA2: 0.05, lean: 0.3, shiftX: 10, bendF: 16, prop: 'gada' },
   },
   timpaRaksasa: {
     windup: { fA1: -1.45, fA2: -0.4, bA1: -1.95, bA2: -0.3, lean: -0.12 },

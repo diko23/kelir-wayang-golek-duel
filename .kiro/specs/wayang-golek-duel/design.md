@@ -59,6 +59,8 @@ Mengimplementasikan `requirements.md` (R1–R6). Steering yang mengikat: `produc
 | `walkSpeed` (px/s) | 290 | 215 | CONCEPT §3 |
 | `jumpVy` (px/s) | −640 | −560 | CONCEPT §3 |
 | `backWalkSpeed` | 232 (0.8×) | 172 (0.8×) | **asumsi tuning** |
+| `jumpForwardVx` / `jumpBackVx` | 260 / 210 | 200 / 160 | **asumsi tuning** (Wave 2) |
+| `prejumpFrames` / `landingLagFrames` | 3 / 4 | 4 / 6 | **asumsi tuning** (Wave 2; landing lag hanya kalau mendarat saat air attack) |
 | `gravity` (px/s²) | 1500 | 1700 | **asumsi tuning** (apex ≈ 137 / 92 px) |
 | hurtbox stand | (−28, −190, 56, 190) | (−42, −205, 84, 205) | **asumsi tuning** |
 | hurtbox crouch | (−30, −120, 60, 120) | (−44, −130, 88, 130) | **asumsi tuning** |
@@ -126,7 +128,14 @@ Hitbox (**asumsi tuning**, menghadap kanan):
 | `damageGhostDelayMs` | 300 | CONCEPT §2 |
 | meter: penyerang kena / block | 100% / 50% dari `meterGain` | **asumsi tuning** |
 | meter: korban kena / block | 50% / 50% dari `meterGain` penyerang | **asumsi tuning** |
-| `cornerPushback` | 60% sisa overlap ke penyerang | **asumsi tuning** |
+| `cornerPushback` / `cornerMargin` | lawan ≤ 20 px dari dinding saat kena/block → 60% knockback.x dialihkan ke penyerang (`pushVx`) | **asumsi tuning** |
+| `cancelRoutes` | cancel on contact (hit/block): light → heavy/special, heavy → special | **asumsi tuning** (Wave 2), lihat §10 |
+| `groundFriction` | knockback & dorongan di darat × 0.88 per frame | **asumsi tuning** (Wave 2) |
+| `blockPushRatio` / `blockHitstopRatio` | dorongan block 60% knockback.x; hit-stop block 60% | **asumsi tuning** (Wave 2) |
+| `threatRange` | 380 px: menahan mundur saat lawan startup/active atau proyektil mendekat = block stance | **asumsi tuning** (Wave 2) |
+| `koLaunch` | pukulan K.O. melempar minimal (300, −380) px/s | **asumsi tuning** (Wave 2) |
+| `meterCarryOver` | meter dibawa ke babak berikutnya | **asumsi tuning** (Wave 2) |
+| `maxRounds` | 5; double K.O. = babak seri; setelah babak ke-5 tanpa juara = match seri | **asumsi tuning** (Wave 2) |
 | time over | persentase HP lebih tinggi menang; sama = seri | R2.13 |
 
 ### 3.4 `InputSnapshot` (`input.js`)
@@ -148,7 +157,8 @@ tiap tombol ditekan. API:
 {
   id, def, x, y, vx, vy, facing, onGround,
   hp, ghostHp, ghostDelayMs, meter,
-  state: 'idle'|'walk'|'jump'|'crouch'|'block'|'attack'|'hitstun'|'blockstun'|'ko'|'win',
+  state: 'idle'|'walk'|'crouch'|'block'|'jump'|'land'|'attack'|'hitstun'|'blockstun'|'ko'|'win',
+  pushVx, guard, crouching, prejump, airAttackUsed, spawned, stateFrame, walkPhase, koDir,
   move: MoveDef | null, moveFrame, hasHit,
   stunFrames, comboCount, comboDamage,
   flashMs, squash: { sx, sy }, cempuritTilt,
@@ -179,13 +189,13 @@ tiap tombol ditekan. API:
 | `input.js` | 1 | `KEYMAPS`, `SYSTEM_KEYS`, `BUTTONS`, `emptySnapshot()`, `PlayerInput`, `KeyboardSource` |
 | `textures.js` | 1 | `TEXTURE_NAMES`, `initTextures({ createCanvas, seed })`, `getTexture(name)`, `getPattern(ctx, name)`, `mulberry32(seed)` |
 | `audio.js` | 1 | `SLENDRO_HZ`, `createAudio()` → `{ unlock, isMuted, setMuted, toggleMute, play(name, opts) }`, `jitter(rng, pct)` |
-| `fighters.js` | 2 | `createFighter(def, x, facing)`, `stepFighter(f, input, opp, dt)` |
-| `combat.js` | 2 | `resolveHits(state)`, `resolvePush(state)`, `checkRoundEnd(state)`, `comboScale(n)` |
-| `ai.js` | 2 | `createDalang(seed, level)` → `{ think(state, selfIdx) → InputSnapshot }` |
-| `stageRenderer.js` | 2 | `drawStageBack(ctx, t, cam)`, `drawStageFront(ctx, t)`, `blencongPos(t)` |
-| `puppetRenderer.js` | 2 | `drawPuppet(ctx, fighter, pose, light)`, `poseFor(fighter, t)`, `drawPuppetShadow(...)` |
-| `vfx.js` | 2 | `createVfx(poolSize = 120)` → `{ spawnHit, spawnBlock, spawnKo, update, draw }` |
-| `hud.js` | 2 | `drawHud(ctx, state)`, `drawBanner(ctx, banner)`, `drawTitle(ctx, state)` |
+| `fighters.js` | 2 | `createFighter(id, {x, facing})`, `resetFighter`, `stepFighter(f, input, opp, {threatened, events, control})`, `hurtboxOf`, `pushboxOf`, `attackBoxOf`, `isGuarding`, `enterHitstun/Blockstun/Ko/Win` |
+| `combat.js` | 2 | `createMatch()`, `startRound(m)`, `stepCombat(m, [snapP1, snapP2])` (satu tick penuh; memiliki `PlayerInput` kedua pemain dan membekukan hit-stop), `resolveHits`, `resolvePush`, `checkRoundEnd`, `timerSeconds`, `isThreatened` |
+| `ai.js` | 2 | `createDalang({seed, level})` → `{ think(match, side) → InputSnapshot, reset() }` |
+| `stageRenderer.js` | 2 | `drawBackground(ctx)` (layer 1), `drawKelir(ctx, t)` (2), `drawProps(ctx, t)` (4), `drawGebog(ctx)` (7), `drawLamp`, `blencongPos(t)` |
+| `puppetRenderer.js` | 2 | `PUPPET_PARTS` (11), `poseFor(f, t)`, `drawPuppet(ctx, f, {t, scale})`, `drawPuppetShadows(ctx, fighters, {t, lampX})` (layer 3), `drawPuppetHead`, `frontHandWorld`, `Pen`, `setLayerFactory` |
+| `vfx.js` | 2 | `createVfx({seed})` → `{ spawnHit, spawnBlock, spawnKo, spawnDust, update, draw }`, `drawAttackSmear`, `drawProjectile`, `drawWave`, `drawMeterAura` |
+| `hud.js` | 2 | `drawHud(ctx, match, {t, combo})`, `drawBanner(ctx, {text, sub, ageMs})`, `drawTitleScreen(ctx, {menuIndex, t})`, `drawNameplates`, `FONT_STACK` |
 | `engine.js` | 3 | `createGame(opts)`, `step(state, inputs)`, `createLoop({ now, raf, update, render })`, `JUICE` |
 | `main.js` | 3 | bootstrap: canvas, font load, textures, audio unlock, loop, `?shot=` |
 | `screenshotStage.js` | 3 | `stageShot(n)` → `GameState` beku deterministik |
@@ -207,7 +217,9 @@ Kamera (shake + zoom KO) diterapkan ke layer 1–7; HUD dan banner tidak ikut be
 ## 6. Loop & juice (Wave 3)
 
 - `createLoop`: accumulator, `STEP = 1/60`, clamp 0.1 s; `now`/`raf` disuntik (engine tanpa DOM).
-- Hit-stop: selama `hitstopMs > 0`, simulasi fighter dibekukan; VFX & banner tetap jalan.
+- Hit-stop: dibekukan di `combat.stepCombat` (Wave 2) selama `hitstopMs > 0`: fighter, proyektil, timer
+  berhenti; press tombol tetap tercatat tanpa menua (`PlayerInput.update(s, {advance:false})`), jadi cancel
+  bisa di-buffer saat freeze. Engine tetap meng-update VFX & banner.
 - Slow-mo KO: `scale = 0.35` selama 1100 ms, kamera zoom 1.08× ke titik benturan.
 - `JUICE`: trauma Light 0.25 / Heavy 0.55 / Special 0.75 / KO 1.0, decay linear 1.6/s,
   `maxOffset` 14 px, offset = trauma² × maxOffset × noise sinus deterministik; hit flash 75 ms.
@@ -250,6 +262,9 @@ Stack: `'Chakra Petch', 'Bahnschrift', 'DIN Condensed', 'Arial Narrow', 'Roboto 
 | CSS memakai cermin `:root` hex, bukan variable yang di-set JS | CSS tidak bisa import JS; cermin dicek test + hook, tidak ada flash warna sebelum JS jalan. |
 | Satu file test `tests/combat.test.mjs` untuk semua modul pure | Struktur repo §5 hanya punya satu file test. Diisi per wave dengan blok `describe`. |
 | **Tidak** memakai ZzFX di v1 | CONCEPT §4 mensyaratkan SFX gamelan sintesis di `audio.js`; ZzFX menambah file vendor di luar struktur §5 dan karakter bunyinya chiptune retro, bukan kayu/kendang. Bisa ditinjau ulang kalau dikoo minta. |
+| Cancel on contact (`cancelRoutes`) | Dengan frame data CONCEPT, Light hanya +1/+2 on hit, jadi tanpa cancel tidak ada combo sah dan combo scaling + badge `3 HIT!` tidak pernah muncul. Route Arjuna 3 hit: lompat Tendang Selendang → Sabet Tuding → cancel Tusuk Keris. Data saja; kosongkan objeknya untuk mematikan. **Perlu konfirmasi dikoo.** |
+| Proximity guard | Menahan mundur selalu = guard; kalau lawan sedang startup/active dalam 380 px (atau proyektil mendekat) fighter berhenti dalam pose block, kalau tidak ia jalan mundur. Membuat block terlihat jelas di screenshot. |
+| Jongkok = boneka diturunkan ke gebog | Cara dalang menurunkan wayang; hurtbox crouch dari CONCEPT membuat Pukul Tangan/Sabet Tuding lewat di atas kepala, Panah Bayu bisa dihindari Rahwana dengan jongkok. |
 | `wave1Preview.js` sementara | Checkpoint visual setelah Wave 1 (keputusan dikoo, opsi a). Dihapus di Wave 3. |
 | Repo referensi tambahan (Jimmyu2foru18/2D-Fighting-Game, CodeWritingCow, vukyn/8bit-fight, Hackthings) | Dipelajari polanya saja (FSM, hitbox, loop 2P) saat Wave 2; tidak ada kode/aset yang disalin. |
 

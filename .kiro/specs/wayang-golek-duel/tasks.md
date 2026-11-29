@@ -55,7 +55,7 @@ Aturan eksekusi:
   - Test palette, moves, input, textures/audio sesuai design §11.
   - _Requirements: R2.1, R2.2, R1.6, R3.2_
 
-- [ ] 1.8 **Checkpoint visual Wave 1** (render + screenshot selesai, menunggu approval dikoo) (keputusan dikoo, opsi a)
+- [x] 1.8 **Checkpoint visual Wave 1** (di-approve dikoo) (keputusan dikoo, opsi a)
   - `game/js/wave1Preview.js` (sementara) + `game/js/main.js` versi bootstrap minimal: render 1 frame statis kartu pratinjau title screen: layout, palet, tekstur, HUD band, judul, tombol menu batik, kedua boneka sebagai **siluet placeholder** (bukan artikulasi 11 komponen).
   - Sajikan `game/` lewat static server lokal, render di Chrome (Playwright), simpan screenshot ukuran penuh + thumbnail 320×180 ke `.kiro/artifacts/` workspace (bukan `screenshots/`). Catat request jaringan (target: 0 request keluar).
   - **Tunggu approval dikoo** sebelum Wave 2.
@@ -69,22 +69,22 @@ vukyn/8bit-fight, Hackthings/javascript-fighting-game untuk FSM, hitbox, loop 2P
 
 **Jalur A: Combat**
 
-- [ ] 2.1 `game/js/fighters.js`: `createFighter`, `stepFighter` (FSM idle/walk/jump/crouch/block/attack/hitstun/blockstun/ko/win), gravitasi, facing otomatis, konsumsi buffer, squash/stretch & `cempuritTilt` sebagai data. _R1.4, R1.6, R2.3, R3.14_
-- [ ] 2.2 `game/js/combat.js`: hit sekali per move, chip 20%, combo scaling, meter, proyektil Panah Bayu, gelombang Amuk Dasamuka, pushbox + corner pushback, hit-stop & event, KO, time over, Best-of-3. _R2.3–R2.14_
-- [ ] 2.3 `game/js/ai.js`: Dalang AI berbasis jarak + jeda reaksi + PRNG ber-seed, output `InputSnapshot`. _R1.9_
-- [ ] 2.4 `tests/combat.test.mjs` (blok Wave 2): FSM, hit/block/chip, combo scaling, meter special, pushbox, KO, time over (termasuk seri), Best-of-3, AI deterministik. _R2_
+- [x] 2.1 `game/js/fighters.js`: `createFighter`, `stepFighter` (FSM idle/walk/jump/crouch/block/attack/hitstun/blockstun/ko/win), gravitasi, facing otomatis, konsumsi buffer, squash/stretch & `cempuritTilt` sebagai data. _R1.4, R1.6, R2.3, R3.14_
+- [x] 2.2 `game/js/combat.js`: hit sekali per move, chip 20%, combo scaling, meter, proyektil Panah Bayu, gelombang Amuk Dasamuka, pushbox + corner pushback, hit-stop & event, KO, time over, Best-of-3. _R2.3–R2.14_
+- [x] 2.3 `game/js/ai.js`: Dalang AI berbasis jarak + jeda reaksi + PRNG ber-seed, output `InputSnapshot`. _R1.9_
+- [x] 2.4 `tests/combat.test.mjs` (blok Wave 2): FSM, hit/block/chip, combo scaling, meter special, pushbox, KO, time over (termasuk seri), Best-of-3, AI deterministik. _R2_
 
 **Jalur B: Stage & boneka**
 
-- [ ] 2.5 `game/js/stageRenderer.js`: Stage 1 Pendopo Blencong (layer 1, 2, 4, 7), ayunan blencong, `blencongPos(t)`. Tanpa Stage 2. _R3.7_
-- [ ] 2.6 `game/js/puppetRenderer.js`: boneka 11 komponen ber-pivot, outline 2–3 px, tekstur kayu, pose per state, tuding & cempurit melengkung, cast shadow di kelir, hit flash. _R3.4–R3.6, R3.14_
+- [x] 2.5 `game/js/stageRenderer.js`: Stage 1 Pendopo Blencong (layer 1, 2, 4, 7), ayunan blencong, `blencongPos(t)`. Tanpa Stage 2. _R3.7_
+- [x] 2.6 `game/js/puppetRenderer.js`: boneka 11 komponen ber-pivot, outline 2–3 px, tekstur kayu, pose per state, tuding & cempurit melengkung, cast shadow di kelir, hit flash. _R3.4–R3.6, R3.14_
 
 **Jalur C: HUD & VFX**
 
-- [ ] 2.7 `game/js/hud.js`: health bar miring batik + damage ghost 300 ms, portrait chip statis, timer gunungan, round pips, sakti meter, combo badge, banner scale slam, title screen. _R3.9–R3.11, R1.11_
-- [ ] 2.8 `game/js/vfx.js`: pool 120 partikel, serpihan kayu, percikan emas/bara, hit-spark kelopak/cakra, proyektil & gelombang. _R3.12_
+- [x] 2.7 `game/js/hud.js`: health bar miring batik + damage ghost 300 ms, portrait chip statis, timer gunungan, round pips, sakti meter, combo badge, banner scale slam, title screen. _R3.9–R3.11, R1.11_
+- [x] 2.8 `game/js/vfx.js`: pool 120 partikel, serpihan kayu, percikan emas/bara, hit-spark kelopak/cakra, proyektil & gelombang. _R3.12_
 
-- [ ] 2.9 **Checkpoint visual Wave 2** (wajib, revisi CONCEPT #4): render 1 frame statis kedua boneka asli di Stage 1 + HUD; screenshot penuh + thumbnail 320×180. **Tunggu approval dikoo** sebelum Wave 3.
+- [ ] 2.9 **Checkpoint visual Wave 2** (render + screenshot selesai, menunggu approval dikoo) (wajib, revisi CONCEPT #4): render 1 frame statis kedua boneka asli di Stage 1 + HUD; screenshot penuh + thumbnail 320×180. **Tunggu approval dikoo** sebelum Wave 3.
 
 ## Wave 3 — Integrasi & juice
 

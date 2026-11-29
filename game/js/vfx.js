@@ -76,7 +76,8 @@ export function createVfx({ seed = 777, poolSize = POOL_SIZE } = {}) {
         colors: bara ? [P.BLENCONG_BARA, P.RAHWANA_CRIMSON, P.BLENCONG_GOLD] : [P.BLENCONG_GOLD, P.ARJUNA_GOLD, P.ARJUNA_CYAN],
         kind: 'spark', life: [0.18, 0.42], size: [1.5, 3.5], gravity: 300,
       });
-      spark(e.x, e.y, { radius: st.spark, petals: e.strength === 'light' ? 6 : 8, cakra: e.strength !== 'light', color: bara ? P.BLENCONG_BARA : P.BLENCONG_GOLD });
+      const light = e.strength === 'light';
+      spark(e.x, e.y, { radius: st.spark, petals: light ? 6 : 8, cakra: !light, color: bara ? P.BLENCONG_BARA : P.BLENCONG_GOLD, life: light ? 0.22 : 0.32 });
     },
 
     /** Event 'block': percikan kayu + bintang kecil. */
@@ -196,13 +197,37 @@ function drawSpark(ctx, s) {
 
 // ------------------------------------------------------------------ dari state simulasi
 
-/** Busur swoosh di area hitbox selama fase active (membuat jangkauan serangan terbaca). */
+/** Serangan tusuk/pukul lurus memakai garis dorong, bukan busur. */
+const THRUST_MOVES = new Set(['tusukKeris', 'pukulTangan']);
+
+/** Swoosh di area hitbox selama fase active (membuat jangkauan serangan terbaca). */
 export function drawAttackSmear(ctx, f) {
   if (f.state !== 'attack' || f.move.projectile || f.move.wave) return;
   if (phaseAt(f.move, f.moveFrame) !== 'active') return;
   const r = toWorldRect(activeHitbox(f.move, f.moveFrame), f.x, f.y, f.facing);
   const color = f.id === 'arjuna' ? 'ARJUNA_CYAN' : 'RAHWANA_CRIMSON';
   const u = (f.moveFrame - f.move.startup) / Math.max(1, f.move.active - 1);
+  if (THRUST_MOVES.has(f.move.id)) {
+    const y = r.y + r.h / 2;
+    const tip = f.facing > 0 ? r.x + r.w : r.x;
+    const tail = tip - f.facing * r.w * (0.9 - u * 0.4);
+    ctx.save();
+    ctx.globalAlpha = 0.9 * (1 - u * 0.5);
+    ctx.lineCap = 'round';
+    for (const [dy, wid] of [[-7, 3], [0, 6], [7, 3]]) {
+      ctx.beginPath();
+      ctx.moveTo(tail + f.facing * Math.abs(dy) * 3, y + dy);
+      ctx.lineTo(tip, y + dy * 0.3);
+      ctx.strokeStyle = withAlpha('INK_OUTLINE', 0.55);
+      ctx.lineWidth = wid + 4;
+      ctx.stroke();
+      ctx.strokeStyle = P[color];
+      ctx.lineWidth = wid;
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
   const cx = f.facing > 0 ? r.x : r.x + r.w;
   const cy = r.y + r.h / 2;
   const rad = r.w * 0.95;
