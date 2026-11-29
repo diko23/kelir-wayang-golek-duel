@@ -1,7 +1,7 @@
 // Unit test KELIR (Node 22, node:test). Satu file untuk semua modul pure, dikelompokkan per wave.
 // Jalankan: node --test tests/combat.test.mjs
 
-import { describe, it } from 'node:test';
+import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +17,10 @@ import { SLENDRO_HZ, SOUND_NAMES, jitter, createAudio } from '../game/js/audio.j
 import { createFighter, stepFighter, hurtboxOf, STATES } from '../game/js/fighters.js';
 import { createMatch, stepCombat, startRound, timerSeconds, resolvePush } from '../game/js/combat.js';
 import { createDalang } from '../game/js/ai.js';
+import { drawBackground, drawKelir, drawProps, drawGebog, blencongPos } from '../game/js/stageRenderer.js';
+import { drawPuppet, drawPuppetShadows, poseFor, setLayerFactory, PUPPET_PARTS, frontHandWorld } from '../game/js/puppetRenderer.js';
+import { createVfx, drawAttackSmear, drawProjectile, drawWave, drawMeterAura, POOL_SIZE } from '../game/js/vfx.js';
+import { drawHud, drawBanner, drawTitleScreen, drawNameplates } from '../game/js/hud.js';
 
 const readRepo = (rel) => readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), 'utf8');
 
@@ -826,5 +830,168 @@ describe('Wave 2 · ai.js (Dalang)', () => {
     assert.ok(eventsOf(r1.m, 'hit').length > 5 && eventsOf(r1.m, 'block').length > 0);
     assert.equal(r1.frames, r2.frames);
     assert.deepEqual(r1.m.results, r2.m.results);
+  });
+});
+
+// =====================================================================================
+// Wave 2: renderer (tanpa browser, Canvas 2D palsu yang merekam warna)
+// =====================================================================================
+
+/** Context 2D palsu: semua method no-op; merekam setiap warna (style + color stop gradient). */
+function recordingCanvas() {
+  const colors = [];
+  const calls = { drawImage: 0, fill: 0, stroke: 0, text: 0 };
+  const gradient = () => ({ addColorStop: (_s, c) => colors.push(c) });
+  const makeCtx = () => {
+    const store = { globalAlpha: 1 };
+    const methods = {
+      createLinearGradient: gradient,
+      createRadialGradient: gradient,
+      createPattern: () => ({ pattern: true }),
+      measureText: (s) => ({ width: String(s).length * 10 }),
+      drawImage: () => { calls.drawImage += 1; },
+      fill: () => { calls.fill += 1; },
+      stroke: () => { calls.stroke += 1; },
+      fillText: () => { calls.text += 1; },
+    };
+    return new Proxy(store, {
+      get: (s, k) => (k in methods ? methods[k] : k in s ? s[k] : () => {}),
+      set: (s, k, v) => {
+        if (k === 'fillStyle' || k === 'strokeStyle' || k === 'shadowColor') colors.push(v);
+        if (k === 'globalAlpha' && !(v >= 0 && v <= 1)) throw new RangeError(`globalAlpha ${v}`);
+        s[k] = v;
+        return true;
+      },
+    });
+  };
+  const createCanvas = (w, h) => {
+    const ctx = makeCtx();
+    return { width: w, height: h, getContext: () => ctx };
+  };
+  return { createCanvas, colors, calls, ctx: createCanvas(960, 540).getContext() };
+}
+
+describe('Wave 2 · renderer', () => {
+  const rec = recordingCanvas();
+  const { ctx } = rec;
+  before(() => {
+    initTextures({ createCanvas: rec.createCanvas });
+    setLayerFactory(rec.createCanvas);
+  });
+
+  /** Kumpulan FighterState yang mencakup semua state & semua fase semua move. */
+  function poseZoo() {
+    const zoo = [];
+    for (const id of FIGHTER_IDS) {
+      for (const state of ['idle', 'walk', 'crouch', 'block', 'blockstun', 'hitstun', 'ko', 'win', 'land']) {
+        const f = createFighter(id);
+        Object.assign(f, { state, vx: state === 'walk' ? 200 : 0, crouching: state === 'blockstun', stunFrames: 8, walkPhase: 0.3, flashMs: state === 'hitstun' ? 75 : 0, meter: 100 });
+        zoo.push(f);
+      }
+      const air = createFighter(id);
+      Object.assign(air, { state: 'jump', onGround: false, y: 300, vy: -300 });
+      zoo.push(air);
+      for (const slot of MOVE_SLOTS) {
+        const mv = getMove(id, slot);
+        for (let fr = 0; fr < totalFrames(mv); fr += 1) {
+          const f = createFighter(id);
+          Object.assign(f, { state: 'attack', move: mv, moveFrame: fr, onGround: !mv.airOnly, y: mv.airOnly ? 330 : STAGE.groundY });
+          zoo.push(f);
+        }
+      }
+    }
+    return zoo;
+  }
+
+  it('boneka punya 11 komponen', () => {
+    assert.equal(PUPPET_PARTS.length, 11);
+    assert.ok(PUPPET_PARTS.includes('cempurit') && PUPPET_PARTS.includes('tuding') && PUPPET_PARTS.includes('mahkota'));
+  });
+
+  it('poseFor menghasilkan angka valid untuk semua state & semua frame serangan', () => {
+    for (const f of poseZoo()) {
+      const p = poseFor(f, 1.25);
+      for (const k of ['lean', 'bob', 'sink', 'shiftX', 'head', 'fA1', 'fA2', 'bA1', 'bA2', 'sway', 'bendF', 'bendB']) {
+        assert.ok(Number.isFinite(p[k]), `${f.id}/${f.state}/${f.move?.id ?? ''}/${f.moveFrame}: ${k}=${p[k]}`);
+      }
+      const hand = frontHandWorld(f, 1.25);
+      assert.ok(Number.isFinite(hand.x) && Number.isFinite(hand.y));
+    }
+  });
+
+  it('pose serangan berbeda jelas antara windup dan strike', () => {
+    const f = createFighter('rahwana');
+    const mv = getMove('rahwana', 'heavy');
+    Object.assign(f, { state: 'attack', move: mv, moveFrame: mv.startup - 1 });
+    const windup = poseFor(f);
+    f.moveFrame = mv.startup;
+    const strike = poseFor(f);
+    assert.ok(strike.fA1 - windup.fA1 > 2, 'gada diayun dari atas kepala ke depan-bawah');
+    assert.equal(strike.prop, 'gada');
+  });
+
+  it('semua renderer hanya memakai warna palet (stage, boneka, bayangan, VFX, HUD, title)', () => {
+    rec.colors.length = 0;
+    const zoo = poseZoo();
+    for (const t of [0, 1.7, 3.3]) {
+      drawBackground(ctx);
+      drawKelir(ctx, t);
+      drawPuppetShadows(ctx, zoo.slice(0, 6), { t, lampX: blencongPos(t).x });
+      drawProps(ctx, t);
+      drawGebog(ctx);
+    }
+    for (const f of zoo) {
+      drawPuppet(ctx, f, { t: 0.8 });
+      drawPuppet(ctx, f, { t: 0.8, scale: 1.12 });
+      drawAttackSmear(ctx, f);
+      drawWave(ctx, f);
+      drawMeterAura(ctx, f, 0.5);
+    }
+    const vfx = createVfx({ seed: 3 });
+    vfx.spawnHit({ x: 500, y: 300, dir: 1, strength: 'heavy' }, 'arjuna', 'rahwana');
+    vfx.spawnHit({ x: 500, y: 300, dir: -1, strength: 'special' }, 'rahwana', 'arjuna');
+    vfx.spawnBlock({ x: 500, y: 300, dir: 1 }, 'rahwana');
+    vfx.spawnKo({ x: 500, y: 300 });
+    vfx.spawnDust(500, 'rahwana');
+    for (let i = 0; i < 10; i++) vfx.update();
+    vfx.draw(ctx);
+    drawProjectile(ctx, { x: 500, y: 300, dir: -1, age: 7 });
+    const m = createMatch();
+    m.fighters[1].hp = 40;
+    m.fighters[1].ghostHp = 70;
+    m.fighters[0].meter = 100;
+    m.wins = [1, 0];
+    drawHud(ctx, m, { t: 1, combo: { side: 0, hits: 3, ageMs: 40 } });
+    m.timerFrames = 300;
+    drawHud(ctx, m, { t: 1 });
+    for (const text of ['BABAK 1', 'TARUNG!', 'K.O.!', 'ARJUNA MENANG!']) drawBanner(ctx, { text, ageMs: 90, sub: 'BABAK 2' });
+    drawTitleScreen(ctx, { menuIndex: 1, t: 2 });
+    drawNameplates(ctx, [236, 738]);
+    assert.ok(rec.colors.length > 2000, `warna terekam: ${rec.colors.length}`);
+    const bad = [...new Set(rec.colors.filter((c) => !isPaletteColor(c)))];
+    assert.deepEqual(bad, [], 'warna di luar palet');
+    assert.ok(rec.calls.drawImage > 0 && rec.calls.text > 10);
+  });
+
+  it('VFX: pool tetap 120 partikel, hit 15-30 partikel, deterministik per seed', () => {
+    const counts = [];
+    for (const strength of ['light', 'heavy', 'special']) {
+      const v = createVfx({ seed: 1 });
+      v.spawnHit({ x: 0, y: 0, dir: 1, strength }, 'arjuna', 'rahwana');
+      counts.push(v.activeCount);
+    }
+    assert.ok(counts.every((n) => n >= 15 && n <= 30), `partikel per hit: ${counts}`);
+    const v = createVfx({ seed: 1 });
+    for (let i = 0; i < 10; i++) v.spawnKo({ x: 0, y: 0 });
+    assert.equal(v.activeCount, POOL_SIZE);
+    const trace = (seed) => {
+      const r = recordingCanvas();
+      const vv = createVfx({ seed });
+      vv.spawnHit({ x: 10, y: 10, dir: 1, strength: 'heavy' }, 'rahwana', 'arjuna');
+      vv.update();
+      vv.draw(r.ctx);
+      return r.colors.join();
+    };
+    assert.equal(trace(5), trace(5));
   });
 });
