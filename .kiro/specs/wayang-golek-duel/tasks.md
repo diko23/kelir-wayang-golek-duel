@@ -98,9 +98,9 @@ vukyn/8bit-fight, Hackthings/javascript-fighting-game untuk FSM, hitbox, loop 2P
 ## Wave 4 — QA, screenshot & packaging
 
 - [x] 4.1 Verifikasi Network: 0 request ke host selain server lokal, untuk title, fight, dan `?shot=1..4`. _R6.1_
-- [x] 4.2 Capture 4 screenshot ke `screenshots/` (`01-title-select.png`, `02-midfight-clash.png`, `03-ko-dramatic.png`, `04-stage1-special.png`) dari render asli. _R5.3_
+- [x] 4.2 Capture 4 screenshot (JPEG q90, maks 256 KiB per file sesuai gate kit) ke `screenshots/` (`01-title-select.png`, `02-midfight-clash.png`, `03-ko-dramatic.png`, `04-stage1-special.png`) dari render asli. _R5.3_
 - [x] 4.3 Adversarial visual review (konteks segar): kontras, pose, overlap HUD, keterbacaan di 320×180; perbaiki temuan tajam. _R3.5_
 - [x] 4.4 Pasang font asli `ChakraPetch-Bold.woff2` (OFL) bila sudah disediakan; cek tidak ada 404 lokal.
 - [x] 4.5 `README.md`: cara main, kontrol, arsitektur, badge make.fun, lisensi MIT. _R6.6_
-- [ ] 4.6 (menunggu dikoo: main.ts + vendor belum ada di repo) Verifikasi `main.ts` + `vendor/makefun-game.ts` dari kit sudah ditambahkan dikoo (agent **tidak** membuat/mengubah file ini); jalankan sesuai instruksi kit. _R6.4_
+- [x] 4.6 (main.ts + vendor disalin byte-exact dari kit; `MAKEFUN_OUTPUT_DIR=out node main.ts` exit 0, dossier OK) Verifikasi `main.ts` + `vendor/makefun-game.ts` dari kit sudah ditambahkan dikoo (agent **tidak** membuat/mengubah file ini); jalankan sesuai instruksi kit. _R6.4_
 - [x] 4.7 Guardrail final + `node --test` hijau; push hanya sesuai prosedur dikoo (REQUIREMENTS.md).

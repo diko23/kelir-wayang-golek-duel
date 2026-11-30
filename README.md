@@ -12,13 +12,13 @@ real *dalang* moves it: a body rod (*cempurit*) planted in a banana trunk (*gebo
 Entry for the make.fun bounty
 [Make the best two-player fighting game](https://make.fun/bounty/best-two-player-fighting-game-20261129-1200).
 
-![Title screen](screenshots/01-title-select.png)
+![Title screen](screenshots/01-title-select.jpg)
 
 | Mid-fight: 3-hit combo | K.O. slow-motion |
 |---|---|
-| ![Arjuna lands a 3-hit combo](screenshots/02-midfight-clash.png) | ![K.O. slow-motion](screenshots/03-ko-dramatic.png) |
+| ![Arjuna lands a 3-hit combo](screenshots/02-midfight-clash.jpg) | ![K.O. slow-motion](screenshots/03-ko-dramatic.jpg) |
 | **Amuk Dasamuka wave vs. a jump** | |
-| ![Rahwana special while Arjuna jumps](screenshots/04-stage1-special.png) | |
+| ![Rahwana special while Arjuna jumps](screenshots/04-stage1-special.jpg) | |
 
 All four screenshots are real renders of the game (`game/index.html?shot=1..4`), staged by running the
 actual simulation with scripted inputs.
