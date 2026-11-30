@@ -1,9 +1,10 @@
-# KELIR — Wayang Golek Duel
+# kelir-wayang-golek-duel
 
-<!-- MAKEFUN_BADGE: placeholder. Ganti dengan template badge make.fun dari requirements API sebelum submit. -->
-**[make.fun badge placeholder]**
+[![make.fun · best-two-player-fighting-game-20261129-1200](https://make.fun/badge/best-two-player-fighting-game-20261129-1200.svg)](https://make.fun/bounty/best-two-player-fighting-game-20261129-1200?utm_source=github&utm_medium=readme&utm_campaign=best-two-player-fighting-game-20261129-1200)
+[![rank](https://make.fun/badge/best-two-player-fighting-game-20261129-1200/diko23/kelir-wayang-golek-duel/rank.svg)](https://make.fun/bounty/best-two-player-fighting-game-20261129-1200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-two-player-fighting-game-20261129-1200)
+[![reward](https://make.fun/badge/best-two-player-fighting-game-20261129-1200/diko23/kelir-wayang-golek-duel/reward.svg)](https://make.fun/bounty/best-two-player-fighting-game-20261129-1200?utm_source=github&utm_medium=readme&utm_campaign=best-two-player-fighting-game-20261129-1200)
 
-A local two-player fighting game where two carved wooden *wayang golek* puppets from West Java duel
+**KELIR — Wayang Golek Duel** is a local two-player fighting game where two carved wooden *wayang golek* puppets from West Java duel
 on a *kelir* (shadow-play screen) lit by a hanging *blencong* oil lamp. Every puppet is moved the way a
 real *dalang* moves it: a body rod (*cempurit*) planted in a banana trunk (*gebog*) and two arm rods
 (*tuding*) that bend when the puppet strikes, blocks, or is knocked away.
@@ -116,3 +117,7 @@ determinism, and a check that every renderer uses only palette colours.
 - Font: [Chakra Petch](game/assets/fonts/OFL.txt) by The Chakra Petch Project Authors, SIL Open Font License 1.1.
 - Arjuna and Rahwana are figures from the public-domain wayang tradition. All art and sound are
   generated in code for this game.
+
+---
+
+Try make.fun with referral code `dp969zqh`: https://make.fun?ref=dp969zqh
