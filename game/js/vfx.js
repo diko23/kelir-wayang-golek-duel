@@ -14,8 +14,8 @@ const SPARK_POOL = 12;
 const WOOD = { arjuna: P.ARJUNA_WOOD, rahwana: P.RAHWANA_WOOD };
 const STRENGTH = {
   light: { count: 15, speed: 260, spark: 26 },
-  heavy: { count: 22, speed: 340, spark: 38 },
-  special: { count: 28, speed: 420, spark: 50 },
+  heavy: { count: 22, speed: 340, spark: 48 },
+  special: { count: 28, speed: 420, spark: 58 },
 };
 
 /**
@@ -308,6 +308,27 @@ export function drawWave(ctx, f) {
   const base = STAGE.groundY + 2;
   const tongues = 7;
   ctx.save();
+  // jejak bara: dari tangan Rahwana sampai gelombang, makin pendek ke belakang (arah sapuan terbaca)
+  const startX = f.x + f.facing * f.move.wave.fromX;
+  const nearX = f.facing > 0 ? r.x : r.x + r.w;
+  const steps = Math.max(2, Math.round(Math.abs(nearX - startX) / 16));
+  for (const [color, hMul] of [[P.BLENCONG_BARA, 1], [P.BLENCONG_GOLD, 0.55]]) {
+    ctx.beginPath();
+    ctx.moveTo(startX, base);
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const x = startX + (nearX - startX) * u;
+      const h = (8 + 30 * u) * hMul * (0.75 + 0.25 * Math.sin(i * 2.7 + f.moveFrame * 1.9));
+      ctx.lineTo(x, base - h);
+      if (i < steps) ctx.lineTo(x + ((nearX - startX) / steps) * 0.5, base - h * 0.45);
+    }
+    ctx.lineTo(nearX, base);
+    ctx.closePath();
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
   for (let layer = 0; layer < 3; layer++) {
     const color = [P.RAHWANA_CRIMSON, P.BLENCONG_BARA, P.BLENCONG_GOLD][layer];
     const hScale = [1, 0.75, 0.45][layer];

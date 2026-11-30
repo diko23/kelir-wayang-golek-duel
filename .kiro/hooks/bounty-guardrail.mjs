@@ -61,7 +61,11 @@ const NETWORK_PATTERNS = [
   [/url\(\s*["']?\/\//i, 'url() protocol-relative dilarang'],
   [/@import\s/i, '@import CSS dilarang (semua CSS lokal satu file)'],
 ];
+// Teks lisensi (OFL.txt font) wajib disertakan utuh dan memuat URL di dalam teksnya; file ini
+// tidak pernah dimuat game, jadi dikecualikan dari cek URL (cek lain tetap berlaku).
+const LICENSE_DOC_RE = /(^|[\\/])(OFL|LICENSE)[^\\/]*\.txt$/i;
 for (const f of gameFiles) {
+  if (LICENSE_DOC_RE.test(f)) continue;
   const t = readFileSync(f, 'utf8');
   for (const [re, msg] of NETWORK_PATTERNS) scan(f, t, re, msg);
 }

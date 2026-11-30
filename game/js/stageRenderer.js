@@ -211,4 +211,12 @@ export function drawGebog(ctx) {
   ctx.fillRect(0, y + h, W, 2);
   ctx.fillStyle = P.NIGHT_MID;
   ctx.fillRect(0, y + h + 2, W, 2);
+  // lis depan panggung bermotif kawung samar (bingkai bawah layar)
+  ctx.save();
+  ctx.globalAlpha = 0.22;
+  ctx.fillStyle = getPattern(ctx, 'batikKawung');
+  ctx.fillRect(0, y + h + 4, W, H - (y + h + 4));
+  ctx.restore();
+  ctx.fillStyle = withAlpha('BLENCONG_GOLD', 0.45);
+  ctx.fillRect(0, y + h + 6, W, 1);
 }
