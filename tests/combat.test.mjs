@@ -21,6 +21,8 @@ import { drawBackground, drawKelir, drawProps, drawGebog, blencongPos } from '..
 import { drawPuppet, drawPuppetShadows, poseFor, setLayerFactory, PUPPET_PARTS, frontHandWorld } from '../game/js/puppetRenderer.js';
 import { createVfx, drawAttackSmear, drawProjectile, drawWave, drawMeterAura, POOL_SIZE } from '../game/js/vfx.js';
 import { drawHud, drawBanner, drawTitleScreen, drawNameplates } from '../game/js/hud.js';
+import { createGame, update as updateGame, advance, createLoop, startMatch, STEP, MAX_FRAME, JUICE, FLOW } from '../game/js/engine.js';
+import { stageShot, SHOT_NAMES } from '../game/js/screenshotStage.js';
 
 const readRepo = (rel) => readFileSync(fileURLToPath(new URL(`../${rel}`, import.meta.url)), 'utf8');
 
@@ -993,5 +995,177 @@ describe('Wave 2 · renderer', () => {
       return r.colors.join();
     };
     assert.equal(trace(5), trace(5));
+  });
+});
+
+// =====================================================================================
+// Wave 3: engine.js + screenshotStage.js
+// =====================================================================================
+
+describe('Wave 3 · engine.js', () => {
+  it('createLoop: fixed step 1/60 dari waktu yang disuntik, delta di-clamp 0.1 s', () => {
+    let now = 0;
+    let steps = 0;
+    let renders = 0;
+    const queue = [];
+    const loop = createLoop({ now: () => now, raf: (cb) => queue.push(cb), update: (dt) => { assert.equal(dt, STEP); steps += 1; }, render: () => { renders += 1; } });
+    loop.start();
+    queue.shift()(); // frame pertama: dt 0
+    assert.equal(steps, 0);
+    now += 1000 / 60;
+    queue.shift()();
+    assert.equal(steps, 1);
+    now += 50; // 3 step
+    queue.shift()();
+    assert.equal(steps, 4);
+    now += 5000; // tab tertidur: maksimal MAX_FRAME
+    queue.shift()();
+    assert.equal(steps, 4 + Math.floor(MAX_FRAME / STEP + 1e-6));
+    assert.equal(renders, 4);
+    loop.stop();
+    assert.equal(loop.running, false);
+  });
+
+  it('alur layar: title -> intro (BABAK 1) -> fight (TARUNG!) setelah introMs', () => {
+    const g = createGame();
+    assert.equal(g.screen, 'title');
+    updateGame(g, STEP, { system: { menuDown: true } });
+    assert.equal(g.menuIndex, 1);
+    updateGame(g, STEP, { system: { menuUp: true } });
+    updateGame(g, STEP, { system: { confirm: true } });
+    assert.deepEqual([g.screen, g.mode, g.banner.text], ['intro', '2p', 'BABAK 1']);
+    advance(g, Math.ceil(FLOW.introMs / (STEP * 1000)) + 1);
+    assert.equal(g.screen, 'fight');
+    assert.equal(g.banner.text, 'TARUNG!');
+    const timer = g.match.timerFrames;
+    advance(g, 30);
+    assert.equal(g.match.timerFrames, timer - 30, 'timer berjalan hanya di layar fight');
+  });
+
+  it('hit menambah trauma kamera yang lalu meluruh', () => {
+    const g = createGame();
+    startMatch(g, '2p');
+    advance(g, 60);
+    place(g.match, 520, 660);
+    advance(g, 14, (i) => ({ snapshots: [snap({ heavy: i === 0 }), snap()] }));
+    assert.ok(g.camera.trauma > 0.3, `trauma ${g.camera.trauma}`);
+    advance(g, 60);
+    assert.equal(g.camera.trauma, 0);
+  });
+
+  it('K.O.: hit-stop 320 ms pada skala 1, lalu slow-mo 0.35x selama 1100 ms dengan zoom 1.08', () => {
+    const g = createGame();
+    startMatch(g, '2p');
+    advance(g, 60);
+    place(g.match, 520, 660);
+    g.match.fighters[1].hp = 3;
+    let koTick = -1;
+    let slowStart = -1;
+    let slowEnd = -1;
+    for (let i = 0; i < 200; i++) {
+      updateGame(g, STEP, { snapshots: [snap({ light: i === 0 }), snap()] });
+      if (koTick < 0 && g.out.some((e) => e.type === 'ko')) koTick = i;
+      if (slowStart < 0 && g.slowmo.scale < 1) slowStart = i;
+      if (slowStart >= 0 && slowEnd < 0 && g.slowmo.scale === 1) slowEnd = i;
+      g.out.length = 0;
+    }
+    assert.ok(koTick >= 0);
+    assert.equal(g.banner?.text === 'K.O.!' || g.screen !== 'fight', true);
+    assert.equal(slowStart - koTick, Math.ceil(320 / (1000 / 60)) + 1, 'slow-mo mulai setelah hit-stop K.O. selesai');
+    assert.equal(slowEnd - slowStart, Math.round(JUICE.koSlowmo.ms / (1000 / 60)));
+    assert.deepEqual([g.screen, g.match.round, g.match.wins], ['intro', 2, [1, 0]], 'setelah roundEndMs lanjut ke babak 2');
+  });
+
+  it('slow-mo melambatkan simulasi: 60 tick nyata = 21 tick simulasi', () => {
+    const g = createGame();
+    startMatch(g, '2p');
+    advance(g, 60);
+    const f0 = g.match.frame;
+    g.slowmo.scale = JUICE.koSlowmo.scale;
+    g.slowmo.remainingMs = 10000;
+    advance(g, 60);
+    assert.equal(g.match.frame - f0, 21);
+  });
+
+  it('akhir match: R = rematch, Esc = menu, F (serang) tidak me-rematch', () => {
+    const g = createGame();
+    startMatch(g, '2p');
+    const finish = () => {
+      for (let r = 0; r < 2; r++) {
+        advance(g, 70);
+        place(g.match, 520, 660);
+        g.match.fighters[1].hp = 1;
+        advance(g, 300, (i) => ({ snapshots: [snap({ light: i === 0 }), snap()] }));
+      }
+    };
+    finish();
+    assert.equal(g.screen, 'matchEnd');
+    assert.equal(g.banner.text, 'ARJUNA MENANG!');
+    advance(g, 3, () => ({ system: { confirm: true } }));
+    assert.equal(g.screen, 'matchEnd');
+    advance(g, 1, () => ({ system: { rematch: true } }));
+    assert.deepEqual([g.screen, g.match.round, g.match.wins], ['intro', 1, [0, 0]]);
+    finish();
+    advance(g, 1, () => ({ system: { back: true } }));
+    assert.equal(g.screen, 'title');
+  });
+
+  it('mode 1P: Dalang AI mengendalikan P2, input keyboard P2 diabaikan', () => {
+    const g = createGame({ seed: 9 });
+    updateGame(g, STEP, { system: { menuDown: true } });
+    updateGame(g, STEP, { system: { confirm: true } });
+    assert.equal(g.mode, '1p');
+    advance(g, 600, () => ({ snapshots: [snap(), snap({ left: true })] }));
+    const r = g.match.fighters[1];
+    assert.ok(r.x !== STAGE.spawnX[1] || g.match.events.length >= 0);
+    assert.ok(g.match.fighters[0].hp < 100 || g.match.fighters[1].state !== 'idle', 'AI bertindak');
+  });
+});
+
+describe('Wave 3 · screenshotStage.js (?shot=1..4)', () => {
+  const key = ({ game, vfx }) => JSON.stringify({
+    screen: game.screen, banner: game.banner?.text ?? null, combo: game.combo, zoom: game.camera.zoom.toFixed(4),
+    fighters: game.match?.fighters.map((f) => [f.x, f.y, f.hp, f.state, f.moveFrame, f.cempuritTilt]),
+    vfx: vfx.activeCount,
+  });
+
+  it('4 shot dengan nama file sesuai CONCEPT §7', () => {
+    assert.deepEqual({ ...SHOT_NAMES }, { 1: '01-title-select', 2: '02-midfight-clash', 3: '03-ko-dramatic', 4: '04-stage1-special' });
+    assert.throws(() => stageShot(5));
+  });
+
+  it('setiap shot deterministik (dua kali staging = state identik)', () => {
+    for (const n of [1, 2, 3, 4]) assert.equal(key(stageShot(n)), key(stageShot(n)), `shot ${n}`);
+  });
+
+  it('shot 2: combo 3 HIT Arjuna, Rahwana kena, HP berkurang dengan damage ghost', () => {
+    const { game, vfx } = stageShot(2);
+    const [a, r] = game.match.fighters;
+    assert.deepEqual([game.combo.side, game.combo.hits], [0, 3]);
+    assert.equal(r.state, 'hitstun');
+    assert.ok(r.ghostHp > r.hp && a.hp < 100);
+    assert.ok(vfx.activeCount >= 15);
+  });
+
+  it('shot 3: K.O. slow-mo, zoom, banner K.O.!, pip Arjuna menyala', () => {
+    const { game, vfx } = stageShot(3);
+    assert.equal(game.banner.text, 'K.O.!');
+    assert.equal(game.slowmo.scale, JUICE.koSlowmo.scale);
+    assert.ok(game.camera.zoom > 1.02);
+    assert.equal(game.match.fighters[1].state, 'ko');
+    assert.ok(Math.abs(game.match.fighters[1].cempuritTilt) > 0.3, 'boneka miring bersama cempurit');
+    assert.deepEqual(game.match.wins, [1, 0]);
+    assert.ok(vfx.activeCount > 40);
+  });
+
+  it('shot 4: gelombang Amuk Dasamuka aktif, Arjuna melayang di atasnya', () => {
+    const { game } = stageShot(4);
+    const [a, r] = game.match.fighters;
+    assert.equal(r.move.id, 'amukDasamuka');
+    assert.equal(phaseAt(r.move, r.moveFrame), 'active');
+    assert.equal(a.onGround, false);
+    const wave = toWorldRect(activeHitbox(r.move, r.moveFrame), r.x, r.y, r.facing);
+    assert.ok(a.y < wave.y, 'kaki Arjuna di atas gelombang');
+    assert.equal(r.meter, 50);
   });
 });

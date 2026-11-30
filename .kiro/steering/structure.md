@@ -24,8 +24,7 @@ kelir-wayang-golek-duel/
 └── .kiro/ steering/ hooks/ specs/wayang-golek-duel/
 ```
 
-Pengecualian sementara: `game/js/wave1Preview.js` (kartu pratinjau checkpoint Wave 1).
-File ini **wajib dihapus** saat `main.js` versi Wave 3 dibuat.
+(`game/js/wave1Preview.js` sementara sudah dihapus di Wave 3; jangan menambah modul di luar daftar ini.)
 
 ## Lapisan
 

@@ -155,6 +155,19 @@ export function createVfx({ seed = 777, poolSize = POOL_SIZE } = {}) {
   };
 }
 
+/** Terjemahkan satu event simulasi ke VFX (dipakai main.js & screenshotStage.js). */
+export function feedVfx(vfx, fighters, e) {
+  const id = (i) => fighters[i].id;
+  if (e.type === 'hit') {
+    vfx.spawnHit(e, id(e.attacker), id(e.target));
+    if (e.ko) vfx.spawnKo(e);
+  } else if (e.type === 'block') {
+    vfx.spawnBlock(e, id(e.target));
+  } else if (e.type === 'land' || e.type === 'koLand') {
+    vfx.spawnDust(e.x, id(e.who));
+  }
+}
+
 /** Hit-spark geometris: kelopak bunga (+ roda cakra untuk serangan berat) yang mekar lalu pudar. */
 function drawSpark(ctx, s) {
   const u = s.age / s.life;

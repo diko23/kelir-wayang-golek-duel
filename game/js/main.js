@@ -1,24 +1,24 @@
-// Bootstrap KELIR — versi checkpoint (sementara, diganti total di Wave 3).
-// ?view=wave2 (default): 1 frame statis dari simulasi asli: combo 3 hit Arjuna, Tusuk Keris
-//                        mengenai Rahwana, di Stage 1 + HUD.
-// ?view=poses          : lembar pose kedua boneka (semua state + strike tiap move).
-// ?view=title          : title screen dengan boneka asli.
-// ?view=wave1          : kartu pratinjau Wave 1 (wave1Preview.js, dihapus di Wave 3).
+// Bootstrap KELIR: satu-satunya modul yang menyentuh DOM (canvas, keyboard, font, AudioContext).
+// ?shot=1..4 : render satu frame beku deterministik dari screenshotStage.js (untuk screenshots/).
+// ?debug=1   : expose window.KELIR_DEBUG = { game, vfx, audio } untuk play-test otomatis.
 
+import { PALETTE as P } from './palette.js';
 import { initTextures } from './textures.js';
 import { createAudio } from './audio.js';
-import { KeyboardSource, emptySnapshot } from './input.js';
-import { STAGE, getMove, totalFrames } from './moves.js';
+import { KeyboardSource } from './input.js';
 import { createFighter } from './fighters.js';
-import { createMatch, stepCombat } from './combat.js';
+import { createGame, update as updateGame, createLoop } from './engine.js';
+import { stageShot } from './screenshotStage.js';
 import { drawBackground, drawKelir, drawProps, drawGebog, drawLamp, blencongPos } from './stageRenderer.js';
 import { drawPuppet, drawPuppetShadows } from './puppetRenderer.js';
-import { createVfx, drawAttackSmear, drawProjectile, drawWave, drawMeterAura } from './vfx.js';
-import { drawHud, drawTitleScreen, drawNameplates, text, FONT_STACK } from './hud.js';
-import { PALETTE as P, withAlpha } from './palette.js';
-import { renderWave1Preview } from './wave1Preview.js';
+import { createVfx, feedVfx, drawAttackSmear, drawProjectile, drawWave, drawMeterAura } from './vfx.js';
+import { drawHud, drawBanner, drawTitleScreen, drawNameplates, text, FONT_STACK } from './hud.js';
 
 const FONT_TIMEOUT_MS = 1500;
+const W = 960;
+const H = 540;
+const TITLE_X = [236, 738];
+const titlePuppets = [createFighter('arjuna', { x: TITLE_X[0] }), createFighter('rahwana', { x: TITLE_X[1] })];
 
 async function loadDisplayFont() {
   if (!document.fonts?.load) return false;
@@ -33,13 +33,31 @@ async function loadDisplayFont() {
   }
 }
 
-// ------------------------------------------------------------------ komposisi layer (design §5)
+// ------------------------------------------------------------------ render (design §5)
 
-function renderFight(ctx, match, vfx, { t, combo }) {
-  const lamp = blencongPos(t);
+function renderTitle(ctx, game, t) {
   drawBackground(ctx);
   drawKelir(ctx, t);
-  drawPuppetShadows(ctx, match.fighters, { t, lampX: lamp.x });
+  drawPuppetShadows(ctx, titlePuppets, { t, lampX: blencongPos(t).x, scale: 1.12 });
+  drawProps(ctx, t, { lamp: false });
+  drawTitleScreen(ctx, { menuIndex: game.menuIndex, t });
+  for (const f of titlePuppets) drawPuppet(ctx, f, { t, scale: 1.12 });
+  drawGebog(ctx);
+  drawNameplates(ctx, TITLE_X);
+  drawLamp(ctx, t);
+}
+
+function renderFight(ctx, game, vfx, t) {
+  const { match, camera: cam } = game;
+  ctx.save();
+  ctx.translate(cam.shakeX, cam.shakeY);
+  ctx.translate(cam.focusX, cam.focusY);
+  ctx.rotate(cam.angle);
+  ctx.scale(cam.zoom, cam.zoom);
+  ctx.translate(-cam.focusX, -cam.focusY);
+  drawBackground(ctx);
+  drawKelir(ctx, t);
+  drawPuppetShadows(ctx, match.fighters, { t, lampX: blencongPos(t).x });
   drawProps(ctx, t);
   for (const f of match.fighters) drawMeterAura(ctx, f, t);
   const order = [...match.fighters].sort((a, b) => (a.state === 'attack') - (b.state === 'attack'));
@@ -51,140 +69,122 @@ function renderFight(ctx, match, vfx, { t, combo }) {
   for (const p of match.projectiles) drawProjectile(ctx, p);
   vfx.draw(ctx);
   drawGebog(ctx);
-  drawHud(ctx, match, { t, combo });
+  ctx.restore();
+  drawHud(ctx, match, { t, combo: game.combo });
 }
 
-/** Jalankan simulasi asli sampai combo 3 hit Arjuna mendarat, lalu bekukan beberapa tick kemudian. */
-function stageWave2Frame() {
-  const match = createMatch();
-  const vfx = createVfx({ seed: 29 });
-  const S = (o = {}) => ({ ...emptySnapshot(), ...o });
-  // konteks babak 2: Arjuna sudah menang babak 1 dan sempat kena di babak ini
-  Object.assign(match, { round: 2, wins: [1, 0], timerFrames: 61 * 60 });
-  Object.assign(match.fighters[0], { hp: 64, ghostHp: 64, meter: 58 });
-  match.fighters[0].x = 330;
-  match.fighters[1].x = 500;
-  let hits = 0;
-  let after = -1;
-  let comboAge = 0;
-  for (let t = 0; t < 240; t++) {
-    stepCombat(match, [S({ up: t < 2, right: t < 2, light: t === 39 || t === 56, heavy: t === 63 }), S()]);
-    for (const e of match.events) {
-      const ids = (i) => match.fighters[i].id;
-      if (e.type === 'hit') {
-        hits += 1;
-        comboAge = 0;
-        vfx.spawnHit(e, ids(e.attacker), ids(e.target));
-      } else if (e.type === 'block') vfx.spawnBlock(e, ids(e.target));
-      else if (e.type === 'land') vfx.spawnDust(e.x, ids(e.who));
-    }
-    match.events.length = 0;
-    vfx.update();
-    comboAge += 1000 / 60;
-    if (hits >= 3 && after < 0) after = 0;
-    // tunggu hit-stop (6 tick) + hit flash 75 ms selesai supaya boneka terlihat utuh
-    if (after >= 0 && ++after > 11) break;
-  }
-  return { match, vfx, combo: { side: 0, hits: match.fighters[1].comboCount, ageMs: comboAge } };
+function render(ctx, game, vfx, { muted = false } = {}) {
+  const t = game.timeMs / 1000;
+  ctx.fillStyle = P.NIGHT_DEEP;
+  ctx.fillRect(0, 0, W, H);
+  if (game.screen === 'title' || !game.match) renderTitle(ctx, game, t);
+  else renderFight(ctx, game, vfx, t);
+  drawBanner(ctx, game.banner);
+  if (muted) text(ctx, 'SUARA MATI (M)', W - 14, H - 14, { size: 12, align: 'right', fill: P.KELIR_WARM, outlineWidth: 4, spacing: 1 });
 }
 
-function renderWave2(ctx) {
-  const { match, vfx, combo } = stageWave2Frame();
-  renderFight(ctx, match, vfx, { t: 1.4, combo });
-}
+// ------------------------------------------------------------------ audio dari event
 
-// ------------------------------------------------------------------ lembar pose
-
-function renderPoses(ctx) {
-  const t = 0.6;
-  drawBackground(ctx);
-  ctx.fillStyle = P.KELIR_BRIGHT;
-  ctx.fillRect(0, 0, 960, 540);
-  const cells = [
-    ['idle'], ['walk'], ['block'], ['crouch'], ['jump'], ['hitstun'],
-    ['light'], ['heavy'], ['air'], ['special'], ['ko'], ['win'],
-  ];
-  const rows = [['arjuna', 0], ['arjuna', 6], ['rahwana', 0], ['rahwana', 6]];
-  rows.forEach(([id, start], row) => {
-    const baseY = 128 + row * 135;
-    ctx.fillStyle = withAlpha('KELIR_WARM', 0.6);
-    ctx.fillRect(0, baseY, 960, 3);
-    for (let c = 0; c < 6; c++) {
-      const [name] = cells[start + c];
-      const f = createFighter(id);
-      f.x = 80 + c * 160;
-      f.y = baseY;
-      if (['light', 'heavy', 'air', 'special'].includes(name)) {
-        const mv = getMove(id, name);
-        Object.assign(f, { state: 'attack', move: mv, moveFrame: mv.startup, onGround: !mv.airOnly });
-      } else {
-        Object.assign(f, { state: name, vx: name === 'walk' ? 150 : 0, walkPhase: 0.25, stunFrames: 10, onGround: name !== 'jump', vy: -200 });
-        if (name === 'ko') f.cempuritTilt = -f.facing * 0.9;
-        if (name === 'hitstun') f.cempuritTilt = -0.25;
+function playEvent(audio, e) {
+  switch (e.type) {
+    case 'menuMove':
+    case 'rematch':
+      audio.play('uiSelect');
+      break;
+    case 'menuConfirm':
+    case 'introBanner':
+    case 'matchBanner':
+      audio.play('roundStart');
+      break;
+    case 'fightBanner':
+      audio.play('kendangThump');
+      break;
+    case 'attack':
+      if (e.slot === 'special') audio.play('saron', { note: 4, octave: 2, gain: 0.3 });
+      break;
+    case 'hit':
+      if (e.ko) {
+        audio.play('kendangThump');
+        audio.play('gong', { delay: 0.04 });
+      } else if (e.strength === 'light') audio.play('woodClack');
+      else {
+        audio.play('kendangThump');
+        audio.play('woodClack', { gain: 0.45 });
       }
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(c * 160, baseY - 132, 160, 135);
-      ctx.clip();
-      ctx.translate(f.x, f.y);
-      ctx.scale(0.5, 0.5);
-      ctx.translate(-f.x, -f.y);
-      drawPuppet(ctx, f, { t });
-      ctx.restore();
-      text(ctx, `${id.toUpperCase()} · ${name.toUpperCase()}`, f.x, baseY - 116, { size: 11, fill: P.INK_OUTLINE, spacing: 1 });
-    }
-  });
-  void totalFrames;
-}
-
-// ------------------------------------------------------------------ title
-
-function renderTitle(ctx) {
-  const t = 0.9;
-  const xs = [236, 738];
-  const puppets = xs.map((x, i) => {
-    const f = createFighter(i === 0 ? 'arjuna' : 'rahwana');
-    f.x = x;
-    return f;
-  });
-  drawBackground(ctx);
-  drawKelir(ctx, t);
-  drawPuppetShadows(ctx, puppets, { t, lampX: blencongPos(t).x, scale: 1.12 });
-  drawProps(ctx, t, { lamp: false });
-  drawTitleScreen(ctx, { menuIndex: 0, t });
-  for (const f of puppets) drawPuppet(ctx, f, { t, scale: 1.12 });
-  drawGebog(ctx);
-  drawNameplates(ctx, xs);
-  drawLamp(ctx, t);
+      if (e.combo >= 2) audio.play('saron', { note: e.combo - 2, octave: 2, gain: 0.26, delay: 0.05 });
+      break;
+    case 'block':
+      audio.play('woodClack', { gain: 0.45 });
+      break;
+    case 'koLand':
+      audio.play('kendangThump', { gain: 0.6 });
+      break;
+    default:
+      break;
+  }
 }
 
 // ------------------------------------------------------------------ boot
 
-const VIEWS = { wave2: renderWave2, poses: renderPoses, title: renderTitle, wave1: renderWave1Preview };
-
 async function boot() {
   const canvas = document.getElementById('kelir');
   const ctx = canvas.getContext('2d');
+  const params = new URLSearchParams(location.search);
   const fontLoaded = await loadDisplayFont();
   initTextures();
-  const view = new URLSearchParams(location.search).get('view') ?? 'wave2';
-  (VIEWS[view] ?? renderWave2)(ctx);
-  canvas.dataset.ready = '1';
-  canvas.dataset.view = view;
   canvas.dataset.font = fontLoaded ? 'chakra-petch' : 'fallback';
 
-  // Papan uji audio: F/J clack, G/K kendang, H/L gong, tombol lain saron. M = mute.
+  const shot = Number(params.get('shot'));
+  if (shot >= 1 && shot <= 4) {
+    const { game, vfx } = stageShot(shot);
+    render(ctx, game, vfx);
+    canvas.dataset.shot = String(shot);
+    canvas.dataset.ready = '1';
+    return;
+  }
+
+  const game = createGame({ seed: (Date.now() & 0xffff) + 1 });
+  const vfx = createVfx({ seed: 7 });
   const audio = createAudio();
   const keys = new KeyboardSource().attach(window);
-  const SOUND_FOR = { KeyF: 'woodClack', KeyJ: 'woodClack', KeyG: 'kendangThump', KeyK: 'kendangThump', KeyH: 'gong', KeyL: 'gong' };
-  window.addEventListener('keydown', (e) => {
-    if (e.repeat) return;
-    audio.unlock();
-    if (keys.systemPressed('mute')) audio.toggleMute();
-    else audio.play(SOUND_FOR[e.code] ?? 'uiSelect');
-    keys.endFrame();
+  const unlock = () => audio.unlock();
+  window.addEventListener('keydown', unlock);
+  window.addEventListener('pointerdown', unlock);
+  canvas.focus();
+  if (params.get('debug') === '1') window.KELIR_DEBUG = { game, vfx, audio };
+
+  const loop = createLoop({
+    now: () => performance.now(),
+    raf: (cb) => requestAnimationFrame(cb),
+    update: (dt) => {
+      if (keys.systemPressed('mute')) audio.toggleMute();
+      const p1 = keys.snapshot('p1');
+      const p2 = keys.snapshot('p2');
+      // Mode 1P: pemain boleh memakai kedua set tombol; P2 dikendalikan Dalang AI.
+      const solo = game.mode === '1p' && game.screen !== 'title';
+      const merged = solo ? Object.fromEntries(Object.keys(p1).map((k) => [k, p1[k] || p2[k]])) : p1;
+      updateGame(game, dt, {
+        snapshots: [merged, p2],
+        system: {
+          confirm: keys.systemPressed('confirm'),
+          back: keys.systemPressed('back'),
+          menuUp: keys.systemPressed('menuUp'),
+          menuDown: keys.systemPressed('menuDown'),
+          rematch: keys.systemPressed('rematch'),
+        },
+      });
+      for (const e of game.out) {
+        playEvent(audio, e);
+        if (game.match) feedVfx(vfx, game.match.fighters, e);
+      }
+      game.out.length = 0;
+      vfx.update(dt * game.slowmo.scale);
+      keys.endFrame();
+    },
+    render: () => render(ctx, game, vfx, { muted: audio.isMuted() }),
   });
-  void STAGE;
+  loop.start();
+  canvas.dataset.ready = '1';
 }
 
 boot();

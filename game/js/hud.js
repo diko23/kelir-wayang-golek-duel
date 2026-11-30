@@ -257,7 +257,7 @@ export function drawHud(ctx, match, { t = 0, combo = null } = {}) {
 
 /**
  * Banner ronde besar dengan scale slam: membesar 2.4x lalu menghantam ke 1x dalam 160 ms.
- * banner = { text, sub?, ageMs, color? }.
+ * banner = { text, sub?, ageMs, tone? } (tone 'ko' = teks emas besar).
  */
 export function drawBanner(ctx, banner) {
   if (!banner) return;
@@ -275,7 +275,8 @@ export function drawBanner(ctx, banner) {
   ctx.fillRect(0, cy + 34, W, 6);
   ctx.translate(CX, cy);
   ctx.scale(slam, slam);
-  text(ctx, banner.text, 0, 22, { size: 78, fill: banner.color ?? P.HIT_FLASH, outlineWidth: 16, gold: 6, spacing: 6 });
+  const fill = banner.tone === 'ko' ? P.BLENCONG_GOLD : P.HIT_FLASH;
+  text(ctx, banner.text, 0, 22, { size: banner.tone === 'ko' ? 96 : 78, fill, outlineWidth: 16, gold: banner.tone === 'ko' ? 0 : 6, spacing: 6 });
   if (sub) text(ctx, sub, 0, 58 / slam, { size: 18, fill: P.KELIR_WARM, outlineWidth: 5, spacing: 4 });
   ctx.restore();
 }
