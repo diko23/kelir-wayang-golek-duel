@@ -264,19 +264,30 @@ export function drawBanner(ctx, banner) {
   const { ageMs = 0, sub } = banner;
   const u = Math.min(1, ageMs / 160);
   const slam = u < 1 ? 1 + 1.4 * (1 - u) * (1 - u) : 1 + 0.04 * Math.exp(-(ageMs - 160) / 60) * Math.sin((ageMs - 160) / 18);
-  const cy = 270;
+  const ko = banner.tone === 'ko';
+  // K.O.: teks saja, lebih tinggi, supaya boneka yang terpental tetap terlihat
+  const cy = ko ? 196 : 270;
   ctx.save();
   ctx.globalAlpha = Math.min(1, ageMs / 60);
-  // pita parang di belakang teks
-  ctx.fillStyle = withAlpha('INK_OUTLINE', 0.72);
-  ctx.fillRect(0, cy - 58, W, 92);
-  ctx.fillStyle = getPattern(ctx, 'batikParang');
-  ctx.fillRect(0, cy - 64, W, 6);
-  ctx.fillRect(0, cy + 34, W, 6);
+  if (!ko) {
+    // pita parang di belakang teks
+    ctx.fillStyle = withAlpha('INK_OUTLINE', 0.72);
+    ctx.fillRect(0, cy - 58, W, 92);
+    ctx.fillStyle = getPattern(ctx, 'batikParang');
+    ctx.fillRect(0, cy - 64, W, 6);
+    ctx.fillRect(0, cy + 34, W, 6);
+  }
   ctx.translate(CX, cy);
   ctx.scale(slam, slam);
-  const fill = banner.tone === 'ko' ? P.BLENCONG_GOLD : P.HIT_FLASH;
-  text(ctx, banner.text, 0, 22, { size: banner.tone === 'ko' ? 96 : 78, fill, outlineWidth: 16, gold: banner.tone === 'ko' ? 0 : 6, spacing: 6 });
+  // teks panjang (mis. "RAHWANA MENANG!") dikecilkan supaya muat 760 px
+  const size = ko ? 112 : 78;
+  const spacing = ko ? 8 : 6;
+  const fit = Math.min(1, 760 / Math.max(1, textWidth(ctx, banner.text, size, spacing)));
+  ctx.save();
+  ctx.scale(fit, fit);
+  if (ko) text(ctx, banner.text, 0, 30, { size, fill: P.BLENCONG_GOLD, outlineWidth: 22, gold: 0, spacing });
+  else text(ctx, banner.text, 0, 22, { size, fill: P.HIT_FLASH, outlineWidth: 16, gold: 6, spacing });
+  ctx.restore();
   if (sub) text(ctx, sub, 0, 58 / slam, { size: 18, fill: P.KELIR_WARM, outlineWidth: 5, spacing: 4 });
   ctx.restore();
 }

@@ -196,9 +196,14 @@ tiap tombol ditekan. API:
 | `puppetRenderer.js` | 2 | `PUPPET_PARTS` (11), `poseFor(f, t)`, `drawPuppet(ctx, f, {t, scale})`, `drawPuppetShadows(ctx, fighters, {t, lampX})` (layer 3), `drawPuppetHead`, `frontHandWorld`, `Pen`, `setLayerFactory` |
 | `vfx.js` | 2 | `createVfx({seed})` → `{ spawnHit, spawnBlock, spawnKo, spawnDust, update, draw }`, `drawAttackSmear`, `drawProjectile`, `drawWave`, `drawMeterAura` |
 | `hud.js` | 2 | `drawHud(ctx, match, {t, combo})`, `drawBanner(ctx, {text, sub, ageMs})`, `drawTitleScreen(ctx, {menuIndex, t})`, `drawNameplates`, `FONT_STACK` |
-| `engine.js` | 3 | `createGame(opts)`, `step(state, inputs)`, `createLoop({ now, raf, update, render })`, `JUICE` |
-| `main.js` | 3 | bootstrap: canvas, font load, textures, audio unlock, loop, `?shot=` |
-| `screenshotStage.js` | 3 | `stageShot(n)` → `GameState` beku deterministik |
+| `engine.js` | 3 | `createGame({seed})`, `startMatch(game, mode)`, `update(game, dt, {snapshots, system})` (alur layar title → intro → fight → roundEnd → matchEnd, slow-mo, kamera, banner, badge combo, Dalang di mode 1P; event untuk audio/VFX di `game.out`), `advance`, `createLoop({ now, raf, update, render })`, `JUICE`, `FLOW` |
+| `main.js` | 3 | bootstrap DOM: canvas, font load + timeout, textures, audio unlock di gesture pertama, keyboard, loop, event → audio/VFX, render dengan kamera; `?shot=1..4`, `?debug=1` (`window.KELIR_DEBUG`) |
+| `screenshotStage.js` | 3 | `stageShot(n)` → `{ game, vfx }` beku deterministik (engine + simulasi asli + input skrip), `SHOT_NAMES` |
+
+`FLOW` (ms waktu nyata, **asumsi tuning**): intro `BABAK n` 900, banner `TARUNG!` 700, jeda setelah K.O. 2900,
+setelah waktu habis/seri 2200, badge combo bertahan 1300. Slow-mo K.O. dimulai setelah hit-stop K.O. 320 ms selesai.
+`R` hanya me-rematch di layar akhir match (bukan saat bertarung: R bersebelahan dengan F/G); `Esc` kembali ke menu.
+Mode 1P: pemain boleh memakai kedua set tombol; P2 = Dalang AI.
 
 ## 5. Urutan layer render
 

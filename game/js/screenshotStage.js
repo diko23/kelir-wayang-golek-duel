@@ -56,7 +56,8 @@ function shotClash() {
     tick(game, vfx, { snapshots: [S({ up: t < 2, right: t < 2, light: t === 39 || t === 56, heavy: t === 63 }), S()] });
     if (hits < 3) hits = game.match.fighters[1].comboCount;
     if (hits >= 3 && after < 0) after = 0;
-    if (after >= 0 && ++after > 8) break;
+    // hit-stop (6 tick) + hit flash 75 ms selesai: Rahwana tampil berwarna, spark masih mekar
+    if (after >= 0 && ++after > 11) break;
   }
   return { game, vfx };
 }

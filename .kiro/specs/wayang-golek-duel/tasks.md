@@ -84,16 +84,16 @@ vukyn/8bit-fight, Hackthings/javascript-fighting-game untuk FSM, hitbox, loop 2P
 - [x] 2.7 `game/js/hud.js`: health bar miring batik + damage ghost 300 ms, portrait chip statis, timer gunungan, round pips, sakti meter, combo badge, banner scale slam, title screen. _R3.9–R3.11, R1.11_
 - [x] 2.8 `game/js/vfx.js`: pool 120 partikel, serpihan kayu, percikan emas/bara, hit-spark kelopak/cakra, proyektil & gelombang. _R3.12_
 
-- [ ] 2.9 **Checkpoint visual Wave 2** (render + screenshot selesai, menunggu approval dikoo) (wajib, revisi CONCEPT #4): render 1 frame statis kedua boneka asli di Stage 1 + HUD; screenshot penuh + thumbnail 320×180. **Tunggu approval dikoo** sebelum Wave 3.
+- [x] 2.9 **Checkpoint visual Wave 2** (di-approve dikoo) (wajib, revisi CONCEPT #4): render 1 frame statis kedua boneka asli di Stage 1 + HUD; screenshot penuh + thumbnail 320×180. **Tunggu approval dikoo** sebelum Wave 3.
 
 ## Wave 3 — Integrasi & juice
 
-- [ ] 3.1 `game/js/engine.js`: `createGame`, `step`, `createLoop` (STEP 1/60, clamp 0.1 s, waktu disuntik), hit-stop, slow-mo KO 0.35× 1.1 s, kamera trauma shake + zoom 1.08×, `JUICE`. Tanpa DOM. _R3.12, R3.13_
-- [ ] 3.2 `game/js/main.js` versi final: title (`2P VERSUS` / `1P VS DALANG`), intro ronde, fight, roundEnd, matchEnd, `M` mute, `R` rematch, unlock audio di gesture pertama, font load dengan timeout, event → audio/vfx. **Hapus `game/js/wave1Preview.js`.** _R1.10, R1.11, R4.6_
-- [ ] 3.3 Tuning juice: hit-stop, shake, flash, partikel, KO slow-mo di Chrome; angka hanya di `moves.js` / `JUICE`. _R3.12, R3.13_
-- [ ] 3.4 `game/js/screenshotStage.js` + `?shot=1..4`: state deterministik untuk 4 money shot. _R5.1, R5.2_
-- [ ] 3.5 `tests/combat.test.mjs` (blok Wave 3): loop fixed-step & clamp, hit-stop membekukan simulasi, slow-mo, determinisme `stageShot(n)`. _R5.2_
-- [ ] 3.6 Play-test 2P + 1P vs AI di Chrome (Playwright): satu match penuh sampai pemenang, `M`, `R`, time over.
+- [x] 3.1 `game/js/engine.js`: `createGame`, `step`, `createLoop` (STEP 1/60, clamp 0.1 s, waktu disuntik), hit-stop, slow-mo KO 0.35× 1.1 s, kamera trauma shake + zoom 1.08×, `JUICE`. Tanpa DOM. _R3.12, R3.13_
+- [x] 3.2 `game/js/main.js` versi final: title (`2P VERSUS` / `1P VS DALANG`), intro ronde, fight, roundEnd, matchEnd, `M` mute, `R` rematch, unlock audio di gesture pertama, font load dengan timeout, event → audio/vfx. **Hapus `game/js/wave1Preview.js`.** _R1.10, R1.11, R4.6_
+- [x] 3.3 Tuning juice: hit-stop, shake, flash, partikel, KO slow-mo di Chrome; angka hanya di `moves.js` / `JUICE`. _R3.12, R3.13_
+- [x] 3.4 `game/js/screenshotStage.js` + `?shot=1..4`: state deterministik untuk 4 money shot. _R5.1, R5.2_
+- [x] 3.5 `tests/combat.test.mjs` (blok Wave 3): loop fixed-step & clamp, hit-stop membekukan simulasi, slow-mo, determinisme `stageShot(n)`. _R5.2_
+- [x] 3.6 Play-test 2P + 1P vs AI di Chrome (Playwright): satu match penuh sampai pemenang, `M`, `R`, time over.
 
 ## Wave 4 — QA, screenshot & packaging
 
